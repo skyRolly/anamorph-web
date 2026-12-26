@@ -1,0 +1,91 @@
+{
+  "description": "B0 motif for the Anamorph motion study. Optical centerlines only. No platform enclosure. Apply one uniform scale and translation to these final coordinates.",
+  "source": "https://github.com/skyRolly/icon-vector-reconstruction/tree/35cf982f9d2e33bde5c4a1bf84b17205ce1e6b80",
+  "viewBox": [
+    0,
+    0,
+    1024,
+    1024
+  ],
+  "center": [
+    512,
+    512
+  ],
+  "flareAnchor": [
+    534.428,
+    511.397
+  ],
+  "format": "M P0 C P1 P2 P3 C P4 P5 P6. The B0 transform has already been applied. Do not transform twice.",
+  "curves": {
+    "left": [
+      [
+        265.3109,
+        126.1664
+      ],
+      [
+        400.5206,
+        193.7492
+      ],
+      [
+        476.3609,
+        356.5547
+      ],
+      [
+        476.3609,
+        516.3137
+      ],
+      [
+        476.3609,
+        677.9204
+      ],
+      [
+        386.7344,
+        849.5765
+      ],
+      [
+        252.6866,
+        902.4551
+      ]
+    ],
+    "right": [
+      [
+        758.429,
+        126.251
+      ],
+      [
+        616.6097,
+        197.5139
+      ],
+      [
+        547.784,
+        366.8984
+      ],
+      [
+        547.784,
+        514.3904
+      ],
+      [
+        547.784,
+        692.6228
+      ],
+      [
+        640.9925,
+        836.6291
+      ],
+      [
+        750.6908,
+        891.8693
+      ]
+    ]
+  },
+  "palette": {
+    "field": [
+      "#0B1826",
+      "#030812"
+    ],
+    "approximateCore": "#C7E6FF",
+    "mid": "#5AA6FF",
+    "side": "#35D0C0",
+    "interaction": "#FFFFFF"
+  }
+}
