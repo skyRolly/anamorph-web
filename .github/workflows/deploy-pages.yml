@@ -110,7 +110,8 @@ jobs:
               .jobs[] | select(.name == "Deploy to GitHub Pages" and .conclusion != "skipped")
               | (first(.steps[]? | select(.name == "Publish the tested artifact")) // {}) as $publish
               | if .conclusion == "success" or $publish.conclusion == "success" then "published"
-                elif $publish.conclusion == "skipped" or ($publish == {} and .runner_id == 0) then empty
+                elif $publish.conclusion == "skipped" then empty
+                elif $publish == {} and has("runner_id") and (.runner_id == null or .runner_id == 0) then empty
                 else "unconfirmed" end')
             [[ -n "$attempts" ]] || continue
 
