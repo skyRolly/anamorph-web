@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#030812">
+    <title>Anamorph — Stereo imaging plug-in by RollyTech</title>
+    <meta name="description" content="Turn mono into stereo. Shape width across up to four bands. Explore Anamorph, a stereo imaging plug-in by RollyTech, with an interactive vectorscope.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Anamorph — The Space Between">
+    <meta property="og:description" content="Turn mono into stereo. Shape width across up to four bands with RollyTech’s stereo imaging plug-in.">
+    <link rel="icon" href="data:,">
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2">
+    <link rel="stylesheet" href="/src/site.css">
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body id="top" tabindex="-1">
+    <a class="skip" href="#study">Skip to width study</a>
+    <main>
+      <section class="opening" aria-labelledby="name">
+        <div class="stage">
+          <div class="frame">
+            <header class="masthead">
+              <h1 id="name">
+                <span class="brand">Anamorph</span>
+                <span class="sr-only"> — Stereo imaging plug-in by RollyTech</span>
+                <span class="category" aria-hidden="true">Stereo tools</span>
+              </h1>
+              <nav aria-label="Product">
+                <a href="#features">Features
+                  <svg class="arrow" width="12" height="16" viewBox="0 0 12 16" aria-hidden="true">
+                    <path d="M6 1v13m-5-5 5 5 5-5"/>
+                  </svg>
+                </a>
+                <!-- action -->
+              </nav>
+            </header>
+
+            <div class="moment mono">
+              <div class="still-wrap"><!-- mono --></div>
+              <p class="words" aria-hidden="true"><span>Mono</span>One source.</p>
+              <p class="caption description">Turn mono into stereo. <span>Shape width across up to four bands.</span></p>
+            </div>
+
+            <div class="moment stereo" aria-hidden="true">
+              <div class="still-wrap"><!-- stereo --></div>
+              <p class="words"><span>Stereo</span>Two <span class="line">horizons.</span></p>
+            </div>
+
+            <div class="moment mark" aria-hidden="true">
+              <div class="still-wrap"><!-- mark --></div>
+              <p class="conclusion">Shape the space between.</p>
+            </div>
+
+            <div class="moment field">
+              <div class="plot" aria-hidden="true">
+                <!-- field -->
+                <canvas></canvas>
+              </div>
+              <h2 class="conclusion" id="field-title">See the stereo field.</h2>
+              <p class="caption axes">Vertical is Mid. Horizontal is Side.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="study" id="study" tabindex="-1" aria-labelledby="study-title">
+        <div class="study-inner">
+          <h2 class="eyebrow" id="study-title">Width study · Illustrative</h2>
+          <div class="controls" hidden>
+            <div class="control-label">
+              <label for="width">Width</label>
+              <output for="width" aria-hidden="true">100%</output>
+            </div>
+            <div class="track">
+              <input id="width" type="range" min="0" max="200" step="1" value="100" aria-describedby="scale">
+              <span aria-hidden="true">0%</span>
+              <span aria-hidden="true">100%</span>
+              <span aria-hidden="true">200%</span>
+            </div>
+            <button type="button" aria-label="Reset Width to 100%">Reset</button>
+          </div>
+          <p id="scale">This silent stereo example folds to a vertical line at 0%, keeps its original width at 100% and doubles Side at 200%. Mid stays fixed.</p>
+          <p class="explanation">An algorithm can create Side from mono, and <strong>Amount</strong> sets how much. <strong>Width</strong> scales existing Side, so it can’t widen mono on its own.</p>
+        </div>
+      </section>
+
+      <!-- captures -->
+
+      <section id="features" tabindex="-1" aria-labelledby="features-title">
+        <div class="measure">
+          <div class="section-head">
+            <h2 id="features-title">Features</h2>
+            <button type="button" id="expand" hidden>Expand all</button>
+          </div>
+
+          <details>
+            <summary>
+              <span class="number" aria-hidden="true">01</span>
+              <span class="feature">Create width.</span>
+              <span class="summary">Turn a single source into stereo.</span>
+            </summary>
+            <div class="detail">
+              <p>Simple view pairs the vectorscope with Widen. Add saturation with Drive, choose an Algorithm, then set Amount and Width.</p>
+              <dl class="algorithms">
+                <div><dt>Haas</dt><dd>Delay one side by 1–35 ms. Focus chooses which side leads. Check the result in mono.</dd></div>
+                <div><dt>Velvet Noise</dt><dd>Build diffuse Side from Mid while keeping Mid intact at this stage. Density controls how many taps shape the spread.</dd></div>
+                <div><dt>Chorus</dt><dd>Add moving width. Rate sets the speed of the modulation and Depth sets how far the pitch swings.</dd></div>
+                <div><dt>Dimensional</dt><dd>Pair opposing modulation for a steadier spread. Set Style to Subtle, Classic, Wide or Lush.</dd></div>
+              </dl>
+            </div>
+          </details>
+
+          <details>
+            <summary>
+              <span class="number" aria-hidden="true">02</span>
+              <span class="feature">Shape each band.</span>
+              <span class="summary">Keep the lows centered. Open the highs.</span>
+            </summary>
+            <div class="detail">
+              <p>Advanced enables Input, Multiband and Output. Set global and per-band Width from 0–200%.</p>
+              <p>Move splits in the spectrum to form one to four phase-coherent bands. Hear a range in isolation with Band Solo. Mono Maker folds the lows into mono below a cutoff you choose from 20–500 Hz.</p>
+              <p>For example, the <strong>Wide Master</strong> factory preset with Advanced enabled sets the low band to 90%, the high band to 125% and Mono Maker to 90 Hz.</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>
+              <span class="number" aria-hidden="true">03</span>
+              <span class="feature">Inspect the signal.</span>
+              <span class="summary">See the image. Listen to its parts.</span>
+            </summary>
+            <div class="detail">
+              <p>Adjust vectorscope persistence to follow the trace. Watch correlation and balance alongside L/R input and output meters for peak and RMS levels.</p>
+              <p>Choose Stereo, Left Only or Right Only at the input. Decode M/S to left and right, solo Mid or Side, swap channels, invert polarity or trim the input balance.</p>
+              <p>Input Mono sums the channels before widening. To check the final sound in mono, sum the output after Anamorph in your host.</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>
+              <span class="number" aria-hidden="true">04</span>
+              <span class="feature">Compare by ear.</span>
+              <span class="summary">Match loudness before you decide.</span>
+            </summary>
+            <div class="detail">
+              <p>Blend dry and wet with Mix. Set output gain and balance. Level Match uses BS.1770 to match output loudness to the input. Apply Gain writes the correction to Output Gain and turns matching off.</p>
+              <p>Use Bypass to hear the original. Switch between two setups with A/B or use Copy to send the current settings to the other slot. Each slot has independent Undo and Redo.</p>
+              <p>Start with one of ten factory presets or save your own user presets.</p>
+              <details class="settings">
+                <summary>Settings</summary>
+                <p>Choose 1× (off), 2×, 4× or 8× oversampling. Adjust UI scale, tooltips and UI animations.</p>
+              </details>
+            </div>
+          </details>
+
+          <section class="formats" aria-labelledby="formats-title">
+            <h3 class="eyebrow" id="formats-title"><!-- formats-title --></h3>
+            <dl><!-- formats --></dl>
+            <!-- format-note -->
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="measure">
+      <div><span class="credit">RollyTech</span><!-- version --></div>
+      <div class="links"><!-- links --><!-- action -->
+        <a href="#top">Back to top
+          <svg class="arrow" width="12" height="16" viewBox="0 0 12 16" aria-hidden="true">
+            <path d="M6 15V2M1 7l5-5 5 5"/>
+          </svg>
+        </a>
+      </div>
+    </footer>
+  </body>
+</html>
