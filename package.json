@@ -1,0 +1,27 @@
+{
+  "name": "anamorph-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0 || >=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.ts",
+    "test:browser": "npm run build && playwright test --project=chromium",
+    "test:browsers": "npm run build && playwright test",
+    "review": "node scripts/review.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "6.0.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}
