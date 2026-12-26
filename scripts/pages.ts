@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { createHash } from 'node:crypto'
 import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
+import { platforms, release } from '../src/release.ts'
 import { pagesTarget } from './pages-target.ts'
 
 const { sha, url } = pagesTarget()
@@ -26,7 +27,26 @@ function prepare() {
   const html = readFileSync(index, 'utf8')
   assert(html.includes('<meta name="robots" content="noindex, nofollow">'))
   assert(html.includes('<title>Anamorph — Stereo imaging plug-in by RollyTech</title>'))
-  assert.equal(html.match(/<svg class="still"/g)?.length, 4, 'Expected four inline SVG illustrations')
+  assert.equal(html.match(/<svg class="still"/g)?.length, 2, 'Expected Mono and Stereo fallback art')
+  for (const id of ['one', 'two']) assert(html.includes(`<use ${id === 'two' ? 'x="-110" ' : ''}href="#${id}"`))
+  const images = [...html.matchAll(/<img class="(?:still|icon)" src="\.\/(assets\/anamorph-rounded-1024-[\w-]{8}\.png)"/g)]
+  assert.equal(images.length, 2, 'Expected the unframed and final B0 images')
+  assert.equal(images[0][1], images[1][1])
+  assert.equal(hash(readFileSync('dist/' + images[0][1])), 'b7dd6efd377125a08360f1ce2bf5c82450bf05932d70a7c957f329b73bc29b0e')
+  assert(html.includes('id="download"') && html.includes('href="#download"') && html.includes('id="features"'))
+  assert(html.includes('<h1 id="name">Anamorph') && html.includes('Precise. Essential. Unbound.'))
+  assert(!/id="study"|type="range"|interactive vectorscope|See the stereo field/.test(html))
+  const controls = [...html.matchAll(/<(a|button) [^>]*class="installer" [^>]*>([^<]+)</g)]
+  assert.deepEqual(controls.map(m => m[2]), [...platforms])
+  for (const [i, platform] of platforms.entries()) {
+    const url = release.downloads[platform]
+    const [tag, kind] = controls[i]
+    assert(tag.includes(`aria-label="Download Anamorph for ${platform}"`))
+    if (url) assert(kind === 'a' && tag.includes('href="https://'))
+    else assert(kind === 'button' && tag.includes('disabled aria-describedby="availability"') && !tag.includes('href='))
+  }
+  if (platforms.every(p => !release.downloads[p])) assert(html.includes('Downloads are unavailable in this preview.'))
+  assert(html.includes('Mono To Stereo') && html.includes('Wide Master'))
   assert(!/anamorph-commit|localhost|127\.0\.0\.1|\/(?:reference|node_modules|src)\/|(?:href|src)="\//i.test(html),
     'Unexpected development URL, root-relative asset or previously stamped build')
   assert.match(html, /<script type="module"[^>]+src="\.\/assets\/[^"]+\.js"/)

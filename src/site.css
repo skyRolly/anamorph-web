@@ -12,17 +12,16 @@
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   --field: #030812;
-  --paper: #0e1014;
   --ink: #d7dde6;
   --secondary: #abb9c9;
-  --dim: #98a9ba;
-  --hairline: #2a313a;
+  --dim: #96acbf;
+  --hairline: #203040;
   --ice: #92d2e6;
   --side: #35d0c0;
   --pad: clamp(min(1.25rem, 6vw), 3.61vw, 5rem);
   --left: max(var(--pad), env(safe-area-inset-left));
   --right: max(var(--pad), env(safe-area-inset-right));
-  background: var(--paper);
+  background: var(--field);
   color: var(--ink);
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -51,7 +50,13 @@ button {
 }
 :focus-visible { outline: 2px solid var(--side); outline-offset: 5px }
 [tabindex="-1"]:focus { outline: none }
-:is(a, button, summary):hover, :is(a, button, summary):focus-visible { color: var(--side) }
+@media (hover: hover) {
+  :is(a, button:enabled, summary):hover { color: white }
+  a:hover .arrow { transform: translateY(3px) }
+  footer a:hover .arrow { transform: translateY(-3px) }
+}
+a:focus-visible .arrow { transform: translateY(3px) }
+footer a:focus-visible .arrow { transform: translateY(-3px) }
 ::selection { background: #23496a; color: white }
 
 .sr-only, .skip:not(:focus) {
@@ -82,7 +87,7 @@ button {
   text-align: center;
 }
 .opening:not(.motion) { overflow: clip }
-.opening:not(.motion) :is(.words, .caption, .conclusion) { opacity: 1 !important }
+
 .opening:not(.motion) .mono .words { margin-top: -5svh }
 .opening:not(.motion) .stage { background: radial-gradient(ellipse 70% 43% at 50% 60%, #081421, transparent) }
 .frame {
@@ -99,8 +104,8 @@ button {
   flex-wrap: wrap;
   text-align: left;
 }
-h1, nav, .links, footer > div { display: flex; align-items: center }
-h1 {
+.identity, nav, .links, footer .measure > div { display: flex; align-items: center }
+.identity {
   flex-wrap: wrap;
   column-gap: clamp(1.25rem, 2.75vw, 3.75rem);
   row-gap: 0.25rem;
@@ -109,11 +114,15 @@ h1 {
   font-weight: 520;
   text-transform: uppercase;
 }
+.signature { display: grid; align-items: center }
+.identity, .maker { grid-area: 1 / 1 }
+.maker { display: none; font-size: 1.0625rem; letter-spacing: -0.025em; color: #e3effa; font-weight: 510 }
+.motion .maker { display: block; opacity: 0 }
 .brand { font-size: 1.0625rem; letter-spacing: 0.185em; color: #e0e8ef }
 .category { font-size: 0.625rem; letter-spacing: 0.24em; font-weight: 460; color: var(--ice) }
 nav { flex-wrap: wrap; column-gap: clamp(1rem, 2.5vw, 3.25rem); color: #c3cdd8; font-size: 0.875rem }
-.arrow { fill: none; stroke: currentColor; stroke-width: 1.15; color: #aeccdb }
-a:hover .arrow, a:focus-visible .arrow { color: inherit }
+.arrow { transition: transform 180ms ease; fill: none; stroke: currentColor; stroke-width: 1.15; color: #aeccdb }
+
 
 .moment {
   display: grid;
@@ -129,7 +138,7 @@ a:hover .arrow, a:focus-visible .arrow { color: inherit }
   background: var(--sky);
 }
 .stereo { min-block-size: clamp(18rem, 62svh, 38rem) }
-.still-wrap, .plot { aspect-ratio: 1; position: relative; z-index: -1 }
+.still-wrap { aspect-ratio: 1; position: relative; z-index: -1 }
 .mono .still-wrap, .stereo .still-wrap {
   position: absolute;
   width: var(--still-width);
@@ -138,12 +147,20 @@ a:hover .arrow, a:focus-visible .arrow { color: inherit }
 }
 .still { display: block; width: 100%; height: 100%; overflow: visible }
 .stereo .still-wrap { width: min(91.8vw, 76svh, 44rem); aspect-ratio: 814/594; top: 50% }
-.mark .still-wrap { width: min(100%, 58svh, 32rem); margin-block: -1.5rem }
-.mark, .field { padding-block: 2.75rem 1rem; gap: 1.5rem }
-.plot { width: min(82vw, 52svh, 27rem); margin-bottom: 1rem }
+.mark {
+  gap: 1.5rem;
+  padding-block: 1rem 3rem;
+  background: radial-gradient(ellipse 82% 52% at 50% 45%, #0a1725, transparent);
+}
+.mark .still-wrap { width: min(125%, 78svh, 40rem); margin-block: -1.5rem }
+.mark img {
+  mix-blend-mode: lighten;
+  mask-image: radial-gradient(ellipse 50% 55%, black 82%, transparent 92%),
+              linear-gradient(to bottom, transparent 4%, black 11% 89%, transparent 96%),
+              linear-gradient(to right, transparent 5%, black 28% 72%, transparent 95%);
+  mask-composite: intersect;
+}
 canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100% }
-.ready canvas { display: block }
-.ready .plot .still { display: none }
 .words, .conclusion, .section-head h2, .feature {
   font-weight: 264;
   letter-spacing: -0.037em;
@@ -153,7 +170,7 @@ canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100% 
   font-size: clamp(2rem, min(11.3vw, 6.83svh), 5.75rem);
   white-space: nowrap;
 }
-.words > span:first-child, .eyebrow, .number {
+.words > span:first-child, .number {
   display: block;
   font-weight: 490;
   font-size: clamp(0.6875rem, 1.36svh, 0.875rem);
@@ -182,17 +199,29 @@ canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100% 
 }
 .description { position: absolute; bottom: calc(var(--legend) + env(safe-area-inset-bottom)); width: 92% }
 
-.motion { height: 300svh }
-.motion .stage {
-  background: var(--sky);
+/* The two sticky siblings share the same grid track. The independent
+   fragment target always sits at the end of their travel in document space. */
+#download { height: 0; position: relative }
+.motion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  position: relative;
+  height: 370svh;
+}
+.motion #download { position: absolute; bottom: 100svh; inset-inline: 0 }
+.motion .stage, .motion .product {
+  grid-area: 1 / 1;
+  align-self: start;
   position: sticky;
   top: 0;
   height: 100svh;
   overflow: clip;
   contain: paint;
 }
+.motion .stage { background: var(--sky) }
+.motion canvas { display: block }
 .motion .frame { height: 100% }
-.motion .moment, .motion .plot { display: contents }
+.motion .moment { display: contents }
 .motion .still-wrap { display: none }
 .motion :is(.words, .conclusion, .caption) {
   position: absolute;
@@ -208,14 +237,14 @@ canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100% 
   bottom: calc(var(--legend) + env(safe-area-inset-bottom));
   transform: translateX(-50%);
 }
-.motion :is(.stereo .words, .conclusion, .axes) { opacity: 0 }
+.motion :is(.stereo .words, .conclusion, .icon, h1, .motto, .actions) { opacity: 0 }
 
 @media (max-width: 42rem) {
-  .motion { height: 250svh }
+  .motion { height: 300svh }
   .opening { --legend: 6.2svh; --header-y: clamp(2.125rem, 5.8svh, 3.5rem) }
-  h1 { flex-direction: column; align-items: flex-start }
-  .brand { font-size: 0.9375rem }
-  .category { font-size: 0.5625rem; letter-spacing: 0.205em }
+  .identity { column-gap: 1.375rem }
+  .brand { font-size: clamp(0.6875rem, 3.35vw, 0.9375rem) }
+  .category { font-size: 0.5rem; letter-spacing: 0.17em }
   nav { font-size: 0.875rem }
   nav a { gap: 0.6rem }
   .stereo .words { font-size: clamp(1.375rem, min(7.45vw, 5.6svh), 2.625rem) }
@@ -226,10 +255,14 @@ canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100% 
   .conclusion { font-size: clamp(1.5rem, 7.55vw, 2.5rem) }
 }
 
+@media (max-width: 23rem) {
+  .identity { flex-direction: column; align-items: flex-start }
+}
+
 @media (max-height: 32rem) {
   .opening { --header-y: 1.875rem; --legend: 3.5svh; --still-width: min(79vw, 64svh) }
   .brand { font-size: 0.875rem }
-  h1 { flex-direction: column; align-items: flex-start }
+  .identity { flex-direction: column; align-items: flex-start }
   .category { font-size: 0.5625rem }
   .caption { font-size: 0.875rem }
   .words > span:first-child, .stereo .words > span:first-child { margin-bottom: 0.5rem; font-size: 0.625rem }
@@ -237,6 +270,7 @@ canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100% 
   .stereo .words { font-size: clamp(1.125rem, 5.22svh, 1.5rem) }
   .conclusion { font-size: clamp(1.375rem, 6.5svh, 2rem) }
   .mono { padding-block: 4rem 5rem }
+  .stereo { min-block-size: 80svh }
 }
 
 @media (max-height: 32rem) and (min-width: 31rem) {
@@ -274,118 +308,180 @@ canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100% 
   .description { position: static; width: auto }
 }
 
-/* The study shares the final diagram with the opening. */
-.study {
-  scroll-margin-block-start: 70svh;
-  text-align: center;
-  padding: clamp(1.25rem, 4svh, 3rem) var(--right) clamp(4rem, 8.4vw, 8.75rem) var(--left);
-  background: linear-gradient(var(--field), var(--paper) 90%);
+/* The square slot is measured before any image transforms. */
+.product {
+  min-height: 100svh;
+  padding: max(18.667svh, env(safe-area-inset-top)) var(--right) calc(1rem + env(safe-area-inset-bottom)) var(--left);
+  background: radial-gradient(ellipse 61% 57% at 50% 35%, #0a1625, transparent);
 }
-.study-inner { max-width: 45rem; margin-inline: auto }
-.eyebrow {
-  letter-spacing: 0.19em;
-  padding: 0;
-  font-size: 0.6875rem;
-  line-height: 1.5;
+.motion .product {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  background: none;
+  pointer-events: none;
 }
-.controls {
-  display: grid;
-  grid-template-columns: 7rem 1fr 7rem;
-  gap: clamp(1rem, 2.5vw, 2.5rem);
-  align-items: start;
-  margin-block: 1.125rem 1.5rem;
-  font-size: 0.9375rem;
+.stack { width: min(100%, 42.75rem); margin: auto }
+.motion .stack { width: min(100% - var(--pad) * 2, 42.75rem) }
+.icon-slot { width: min(19.56svh, 11rem); aspect-ratio: 1; margin-inline: auto }
+.icon { display: block; width: 100%; height: 100% }
+h1 {
+  font-size: clamp(3.5rem, min(10.22svh, 11.7vw), 5.75rem);
+  line-height: 1.12;
+  font-weight: 254;
+  letter-spacing: -0.047em;
+  margin: 2.1svh 0 0;
+  padding-right: 0.05em;
 }
-.control-label { display: flex; justify-content: space-between; align-items: center; min-height: 44px }
-output { color: var(--ice); font-variant-numeric: tabular-nums }
-.track { display: grid; grid-template-columns: repeat(3, 1fr) }
-.track span {
-  margin-top: -0.4rem;
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--dim);
+.motto {
+  margin-top: 1.2svh;
+  font-size: clamp(1.0625rem, 2.23svh, 1.3125rem);
+  color: #b9d0e0;
+  line-height: 1.4;
+  letter-spacing: 0.012em;
 }
-.track span:first-of-type { text-align: left }
-.track span:last-child { text-align: right }
-.track:has(:focus-visible) { outline: 2px solid var(--side); outline-offset: 5px }
-.track:has(:focus-visible) input { outline: none }
-input[type="range"] {
-  --level: 50%;
-  --rail: linear-gradient(90deg, #5aa6ff, var(--side) var(--level), #334052 var(--level)) center / 100% 2px no-repeat;
-  display: block;
-  grid-column: 1 / -1;
-  min-width: 0;
-  margin: 0;
-  width: 100%;
-  height: 44px;
-  background: transparent;
-  cursor: pointer;
-  appearance: none;
-  accent-color: var(--side);
-}
-input::-webkit-slider-runnable-track { background: var(--rail); height: 2px }
-input::-moz-range-track { background: var(--rail); height: 2px }
-input::-webkit-slider-thumb {
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #dcf5ff;
-  margin-top: -7px;
-  box-shadow: 0 0 16px #64d3ff60;
-}
-input::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 0;
-  background: #dcf5ff;
-  box-shadow: 0 0 16px #64d3ff60;
-}
-.controls :is(input, button) { scroll-margin-block-start: calc(48svh + 113px) }
-.controls button { justify-self: start; color: var(--secondary) }
-.controls button:is(:hover, :focus-visible) { color: var(--side) }
-#scale {
-  color: var(--secondary);
-  max-width: 32rem;
-  margin-inline: auto;
-  font-size: 0.9375rem;
-  text-wrap: pretty;
-}
-#study:has(.controls[hidden]) #scale { margin-top: 1rem }
-.explanation {
-  max-width: 35em;
-  margin: 2rem auto 0;
-  font-size: clamp(1.125rem, 1.54vw, 1.5rem);
-  line-height: 1.55;
+.actions { margin-top: 6svh }
+.actions:not([inert]) { pointer-events: auto }
+.platforms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem }
+.installer {
+  display: flex;
+  justify-content: space-between;
+  min-height: clamp(3.5rem, 7.12svh, 4rem);
+  gap: 0.5rem;
+  position: relative;
+  padding: 0.55rem clamp(1rem, 1.67vw, 1.5rem);
+  border: 1px solid #354d60;
+  border-radius: 0.875rem;
+  background: linear-gradient(142deg, #162a38, transparent 61%), linear-gradient(#0b1621, #0a131e);
+  color: #eef6fa;
+  font-size: 1.125rem;
+  font-weight: 395;
   letter-spacing: -0.02em;
-  font-weight: 360;
-  text-wrap: balance;
+  text-align: left;
 }
-strong { font-weight: 540; color: #f1f5fa }
+.installer::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 11%;
+  width: 40%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #9adaec91, transparent);
+}
+.installer svg {
+  fill: none;
+  flex: none;
+  stroke: currentColor;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: #c3ddea;
+}
+.installer:disabled {
+  color: #b8c8d2;
+  border-color: #2c4151;
+  background: linear-gradient(142deg, #122332, transparent 61%), #09121e;
+  opacity: 1;
+  cursor: default;
+}
+.installer:disabled svg { color: #96acbf }
+.installer:disabled::before { opacity: 0.5 }
+#availability { font-size: 0.875rem; color: var(--dim); margin-top: clamp(0.75rem, 3svh, 1.75rem) }
+a.installer { transition: border-color 180ms, box-shadow 180ms, transform 180ms }
+a.installer::before, a.installer svg { transition: transform 190ms, color 190ms, filter 190ms }
+a.installer:focus-visible { border-color: #78abbd; box-shadow: 0 4px 32px #4bcefc1f }
+a.installer:focus-visible::before { transform: translateX(75%); filter: brightness(1.6) }
+a.installer:focus-visible svg { transform: translateY(2px); color: #8fe4fa }
+@media (hover: hover) {
+  a.installer:hover { border-color: #78abbd; box-shadow: 0 4px 32px #4bcefc1f }
+  a.installer:hover::before { transform: translateX(75%); filter: brightness(1.6) }
+  a.installer:hover svg { transform: translateY(2px); color: #8fe4fa }
+}
+a.installer:active { transform: scale(0.985); transition-duration: 90ms }
 
+@media (max-width: 41rem) {
+  .product, .motion .product {
+    padding: max(16.8svh, env(safe-area-inset-top)) max(7.69vw, var(--right)) calc(1rem + env(safe-area-inset-bottom)) max(7.69vw, var(--left));
+  }
+  .stack, .motion .stack { width: min(100%, 25rem) }
+  .icon-slot { width: min(34.36vw, 16svh, 9rem) }
+  h1 { font-size: clamp(2.75rem, 14.75vw, 4.125rem); margin-top: 2.3svh; line-height: 1.2 }
+  .motto { margin-top: 1.7svh; font-size: 1rem }
+  .actions { margin-top: 5.45svh }
+  .platforms { grid-template-columns: 1fr; gap: clamp(0.625rem, 1.42svh, 0.75rem) }
+  .installer { padding-inline: 1.375rem; min-height: clamp(3.5rem, 7.6svh, 4rem) }
+  #availability { font-size: 0.8125rem }
+}
+
+@media (max-height: 45rem) {
+  .product, .motion .product { padding-top: max(16.2svh, 4.75rem + env(safe-area-inset-top)) }
+  .icon-slot { width: min(18.75svh, 8.5rem) }
+  h1 { margin-top: 1.75svh }
+  .motto { margin-top: 1svh }
+  .actions { margin-top: 4svh }
+  #availability { margin-top: 1rem }
+}
+@media (max-height: 31rem) {
+  .product { padding-top: max(1.75rem, env(safe-area-inset-top)) }
+  .motion .product { padding-top: max(4rem, env(safe-area-inset-top)) }
+  .icon-slot { width: clamp(5rem, 21svh, 6.5rem) }
+  h1 { font-size: 2.75rem; margin-top: 0.4rem }
+  .motto { font-size: 1rem }
+  .installer { min-height: 3.25rem }
+  #availability { margin-top: 0.675rem }
+}
+@media (min-width: 34rem) and (max-height: 31rem) {
+  .product, .motion .product { padding-inline: var(--left) var(--right) }
+  .stack, .motion .stack { width: min(100%, 42.75rem) }
+  .platforms { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .installer { padding-inline: 0.875rem; font-size: 1rem }
+}
+
+/* One type grid, from the index through the selected factory values. */
 .measure {
-  width: min(100% - var(--left) - var(--right), 68.5rem);
+  width: min(100% - var(--left) - var(--right), 73rem);
   margin-inline: auto;
 }
-#features { padding-top: clamp(3.25rem, 8svh, 7.5rem) }
-.section-head { display: flex; flex-wrap: wrap; column-gap: 0.75rem; justify-content: space-between; align-items: baseline; margin-bottom: 2.5rem }
-.section-head h2 { font-size: clamp(2.625rem, 4.35vw, 4.5rem); color: #eef5fc }
-#expand { font-size: 0.875rem; color: var(--ice) }
-#expand:is(:hover, :focus-visible) { color: var(--side) }
+#features {
+  /* Keep the fragment target reachable even on a tall tablet. */
+  min-height: calc(100svh - 14.25rem);
+  --index: 7.7%;
+  --title: 41%;
+  padding-top: max(3.75rem, 6.66svh, env(safe-area-inset-top));
+  background: radial-gradient(ellipse 62% 40rem at 25% 0%, #08111d, transparent);
+}
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 1rem;
+  align-items: baseline;
+  margin-bottom: 2.625rem;
+}
+.section-head h2 { font-size: clamp(2.625rem, 4.45vw, 4rem); letter-spacing: -0.059em; color: #eef5fc }
+#expand { font-size: 1rem; color: #b9cddd }
 details { border-top: 1px solid var(--hairline) }
 .measure > details:last-of-type { border-bottom: 1px solid var(--hairline) }
 summary {
-  min-height: 44px;
+  position: relative;
+  min-height: max(44px, 5.3125rem, 9.44svh);
   display: grid;
-  grid-template-columns: 7.5% 40% 1fr 1.25rem;
+  grid-template-columns: var(--index) var(--title) 1fr 1.25rem;
   align-items: center;
-  gap: 0;
-  padding-block: clamp(1.65rem, 3.6svh, 2.75rem);
+  padding-block: 1rem;
   list-style: none;
   color: #ebf1fa;
 }
 summary::-webkit-details-marker { display: none }
+summary::before {
+  position: absolute;
+  content: '';
+  top: -1px;
+  width: min(43px, 12%);
+  height: 1px;
+  background: #9ed9eb;
+  box-shadow: 0 0 12px #52c5f66e;
+  opacity: 0;
+  transition: opacity 200ms;
+}
 summary::after {
   content: '';
   justify-self: end;
@@ -393,74 +489,137 @@ summary::after {
   height: 1.125rem;
   background: linear-gradient(currentColor 0 0) center / 100% 1px no-repeat,
               linear-gradient(currentColor 0 0) center / 1px 100% no-repeat;
-  color: var(--ice);
+  color: #a0baca;
+  transition: background-size 220ms ease;
 }
-details[open] > summary::after { background-size: 100% 1px, 0 0 }
-summary:is(:hover, :focus-visible)::after { color: inherit }
+details[open]:not(.closing) > summary::after { background-size: 100% 1px, 1px 0 }
+details[open]:not(.closing) > summary::before, summary:focus-visible::before { opacity: 1 }
+@media (hover: hover) {
+  summary:hover::before { opacity: 1 }
+  summary:hover::after, #expand:hover { color: white }
+}
 .number {
   padding: 0;
   letter-spacing: 0.12em;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
+  font-weight: 425;
+  color: #83b4c9;
 }
 .feature {
-  font-size: clamp(1.625rem, 2.65vw, 2.5rem);
-  font-weight: 335;
-  letter-spacing: -0.032em;
+  font-size: clamp(1.5rem, 2.02vw, 1.8125rem);
+  font-weight: 355;
+  letter-spacing: -0.035em;
+  padding-right: 0.75rem;
 }
 .summary {
   color: var(--secondary);
-  font-size: clamp(0.9375rem, 1.18vw, 1.125rem);
-  letter-spacing: -0.01em;
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  letter-spacing: -0.012em;
   padding-right: 1rem;
 }
 .detail {
-  max-width: min(48rem, 85%);
-  margin-left: 7.5%;
-  padding: 0.625rem 0 2.5rem;
-  color: #becad9;
-  line-height: 1.65;
+  margin-left: var(--index);
+  padding: 0 0 2.875rem;
+  color: #b9ccdd;
+  font-size: 1.0625rem;
+  line-height: 1.63;
+  font-weight: 380;
 }
-.detail > * + * { margin-top: 1rem }
-.detail p { max-width: 68ch; text-wrap: pretty }
-.algorithms { margin-top: 1.625rem }
-.algorithms > div {
-  border-top: 1px solid #242b34;
+.detail p { text-wrap: pretty }
+.description-grid {
   display: grid;
-  grid-template-columns: 24% 1fr;
-  padding-block: 0.875rem;
+  grid-template-columns: 44.42% 1fr;
 }
-.algorithms dt { color: var(--ice); font-weight: 495 }
+.description-grid > p { padding-right: 17%; padding-top: 0.25rem }
+.example { display: grid; align-items: start; grid-template-columns: 43.56% 1fr }
+.example p { padding: 0.5rem 0.75rem 0 0; font-size: 1.375rem; letter-spacing: -0.025em; color: #e4eff8 }
+.example span {
+  display: block;
+  color: #9dc9de;
+  margin-bottom: 0.55rem;
+  font-size: 0.6875rem;
+  letter-spacing: 0.155em;
+  font-weight: 535;
+  text-transform: uppercase;
+}
+.example dl { font-size: 0.9375rem }
+.example dl div {
+  border-top: 1px solid #182431;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  min-height: 2.5rem;
+  padding-block: 0.3125rem;
+}
+.example dd { color: #eff9ff; font-weight: 490; font-variant-numeric: tabular-nums; margin-left: auto }
+.algorithms {
+  margin-top: 2rem;
+  display: grid;
+  grid-template-columns: 44.42% 1fr;
+  row-gap: 1.375rem;
+  font-size: 1rem;
+}
+.algorithms div { max-width: 48ch }
+.algorithms div:nth-child(odd) { padding-right: 17% }
+.algorithms dt { font-weight: 500; color: #e2eef8; margin-bottom: 0.25rem }
+.prose { max-width: 67ch }
+.prose > * + * { margin-top: 1.125rem }
 .settings { margin-top: 1.625rem }
-.settings summary { grid-template-columns: auto 1.25rem; padding: 0.75rem 0; font-size: 1.125rem }
+.settings summary { grid-template-columns: auto 1.25rem; min-height: 3rem; padding: 0.75rem 0; font-size: 1.125rem }
 .settings summary::after { width: 0.875rem; height: 0.875rem }
 .settings p { padding-top: 0.625rem }
 
-.formats { margin-block: clamp(3.5rem, 6svh, 6rem) }
-.formats dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 2.25rem;
-  margin-top: 1.125rem;
-  font-size: 0.9375rem;
-}
-.formats dl div { display: flex; flex-wrap: wrap; column-gap: 0.75rem }
-.formats dt { font-weight: 520 }
+.formats { margin-top: 4.25rem; display: grid; grid-template-columns: 24.23% 1fr }
+.formats h3 { font-size: 1.25rem; font-weight: 390; color: #ebf1fa; line-height: 1.25; letter-spacing: -0.025em }
+.formats dl { display: grid; grid-template-columns: 32.3% 32.3% 1fr; font-size: 0.9375rem }
+.formats dt { font-weight: 480; color: #dcecf6; margin-bottom: 0.5rem }
 .formats dd, footer { color: var(--secondary) }
-.formats p { margin-top: 0.625rem; color: var(--dim); font-size: 0.8125rem }
+.formats p { margin-top: 0.5rem; color: var(--dim); font-size: 0.8125rem }
 footer {
-  border-top: 1px solid var(--hairline);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  padding-block: 8rem calc(3.5rem + env(safe-area-inset-bottom));
+  font-size: 0.9375rem;
+  color: #bdcbda;
+}
+footer .measure {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding-block: 1.5rem calc(2rem + env(safe-area-inset-bottom));
-  font-size: 0.875rem;
 }
-footer > div { flex-wrap: wrap; gap: 1.5rem }
-.credit { font-size: 1rem; color: var(--ink); letter-spacing: -0.02em; font-weight: 560 }
-
+footer .measure > div { flex-wrap: wrap; gap: 1.5rem }
+.credit { font-size: 1.125rem; color: #e3effa; letter-spacing: -0.02em; font-weight: 535 }
+footer::before, footer::after {
+  position: absolute;
+  z-index: -1;
+  content: '';
+  left: 50%;
+  transform: translateX(-50%);
+  transition: opacity 550ms ease-out;
+  pointer-events: none;
+}
+footer::before {
+  width: 100%;
+  height: 100%;
+  inset-block-start: 0;
+  background: radial-gradient(ellipse 42% 54% at 50% calc(100% - 6.5rem), #0d2032, transparent);
+}
+footer::after {
+  width: 253vw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  top: calc(100% - 6.5rem);
+  border: 1px solid #327b96;
+  box-shadow: 0 0 42px #0da4e82e, inset 0 0 42px #0da4e82e;
+  background: radial-gradient(ellipse 6% 0.4% at 53% 0, #66cce668, transparent 90%);
+}
+footer.waiting::before, footer.waiting::after { opacity: 0 }
 .captures { text-align: center; padding: 0 var(--right) 3rem var(--left) }
 .captures fieldset { border: 0; margin-bottom: 1rem }
 .captures label { padding: 0.75rem; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px }
@@ -470,98 +629,67 @@ footer > div { flex-wrap: wrap; gap: 1.5rem }
 .captures:has([value="simple"]:checked) .advanced,
 .captures:has([value="advanced"]:checked) .simple { display: none }
 
-@media (max-width: 54rem) {
-  .controls { max-width: 34rem; margin-inline: auto }
-  .formats dl { display: grid }
-  .formats dt { width: 5rem }
-  summary { grid-template-columns: 6.5% 40% 1fr 1.25rem }
-  .feature { font-size: 1.45rem }
-  .detail { max-width: none; margin-left: 6.5% }
-}
-
-@media (max-width: 42rem) {
-  .study { padding-top: 1.125rem; padding-bottom: 3rem }
-  .controls {
-    grid-template-columns: 1fr auto;
-    gap: 0;
-    margin-block: 1rem 1.75rem;
+@media (max-width: 58rem) {
+  #features { --index: 10%; padding-top: max(3rem, env(safe-area-inset-top)); min-height: calc(100svh - 9.9375rem) }
+  .measure { width: min(100% - var(--left) - var(--right), 88vw) }
+  .section-head { margin-bottom: 1.1rem }
+  .section-head h2 { font-size: 2.5rem }
+  #expand { font-size: 0.875rem }
+  .measure > details > summary {
+    grid-template-columns: var(--index) minmax(0, 1fr) 1.25rem;
+    min-height: max(44px, 5.5rem);
+    row-gap: 0.4rem;
+    align-content: center;
+    padding-block: 0.875rem;
   }
-  .control-label { justify-content: flex-start; gap: 1rem }
-  .track { grid-area: 2 / 1 / 3 / -1 }
-  .controls button { justify-self: end }
-  .controls :is(input, button) { scroll-margin-block-start: calc(40svh + 233px) }
-  #scale { font-size: 0.875rem }
-  .explanation { margin-top: 1.625rem; font-weight: 375 }
-  #features { padding-top: 2.75rem }
-  .section-head { margin-bottom: 1.375rem }
-  .section-head h2 { font-size: 2.375rem }
-  .number { font-size: 0.6875rem; align-self: center }
-  summary {
-    grid-template-columns: 2rem 1fr 1.125rem;
-    row-gap: 0.45rem;
-    padding-block: 1.375rem;
-  }
-  summary::after { grid-area: 1 / 3; width: 1rem; height: 1rem }
-  .feature { font-size: clamp(1.45rem, 6.6vw, 1.75rem) }
-  .summary { grid-area: 2 / 2 / 3 / -1; padding: 0; font-size: 0.875rem }
-  .detail { margin: 0; font-size: 0.9375rem; padding-bottom: 1.875rem }
-  .algorithms > div { grid-template-columns: 1fr; row-gap: 0.25rem }
-  .settings summary::after { grid-column: 2 }
-  .formats { margin-block: 2.75rem }
-  .formats dl { font-size: 0.875rem; margin-top: 0.875rem; gap: 0.375rem }
-  .formats p { margin-top: 1rem }
-  footer { padding-top: 0.75rem }
+  .measure > details > summary::after { grid-area: 1 / 3 / 3; width: 1rem; height: 1rem }
+  .number { grid-row: 1 / 3; font-size: 0.6875rem }
+  .feature { font-size: 1.375rem }
+  .summary { grid-area: 2 / 2; padding: 0; font-size: 0.875rem; line-height: 1.4 }
+  .detail { font-size: 0.975rem; padding-bottom: 2rem }
+  .description-grid { display: block }
+  .description-grid > p { max-width: 64ch; padding-right: 0 }
+  .example { margin-top: 1.375rem }
+  .algorithms { font-size: inherit }
+  .formats { margin-top: 2.375rem; display: block }
+  .formats dl { display: grid; grid-template-columns: 1fr; margin-top: 1.5rem; font-size: 0.875rem; gap: 0.75rem }
+  .formats dl div { display: grid; grid-template-columns: minmax(5rem, 30%) 1fr }
+  .formats dt { margin: 0 }
+  .formats p { font-size: 0.75rem; margin-top: 0.875rem }
+  footer { padding-block: 3.55rem calc(3.625rem + env(safe-area-inset-bottom)); font-size: 0.875rem }
+  footer::before { background: radial-gradient(ellipse 74% 62% at 50% calc(100% - 3.5rem), #0d2436, transparent) }
+  footer::after { top: calc(100% - 3.5rem); width: 180vw }
+  .credit { font-size: 0.9375rem }
 }
-
-/* In the unpinned story, keep the field copy beside the plot so the
-   #study jump can show the trace and its controls in one viewport. */
-@media (orientation: landscape) and (max-height: 35rem) {
-  /* Reserve the 44px input, spacing, title and tick labels below the anchor. */
-  main { --study-offset: clamp(120px, 100svh - 64px - 2rem - env(safe-area-inset-bottom), 68svh) }
-  .opening:not(.motion) .field {
-    grid-template-columns: auto minmax(0, max-content);
-    justify-content: center;
-    gap: min(2svh, 0.5rem) min(5vw, 3rem);
-    padding-bottom: 2svh;
-  }
-  .opening:not(.motion) .plot {
-    grid-row: span 2;
-    align-self: end;
-    /* Leave headroom inside the canvas for the Mid label. */
-    width: min(40vw, var(--study-offset) - 12svh);
-    height: calc(var(--study-offset) - 8svh);
-    margin-bottom: 0;
-  }
-  .opening:not(.motion) .field .conclusion { align-self: end }
-  .opening:not(.motion) .axes { align-self: start }
-  .opening:not(.motion) + .study {
-    scroll-margin-block-start: var(--study-offset);
-    padding-top: 4px;
-    container: short-study / inline-size;
-  }
+@media (41rem < width <= 58rem) and (min-height: 56rem) {
+  #features { padding-top: max(6.6svh, env(safe-area-inset-top)) }
+  .section-head { margin-bottom: 3.5svh }
+  .section-head h2 { font-size: clamp(2.5rem, 6.25vw, 3.25rem) }
+  .measure > details > summary { min-height: max(5.5rem, 10.45svh) }
+  .feature { font-size: 1.625rem }
+  .summary, .detail { font-size: 1rem }
+  .formats { margin-top: 6svh }
+  .formats dl { gap: 1rem; font-size: 1rem }
 }
-
-@media (max-height: 32rem) and (min-width: 31rem) {
-  .study { padding-top: 0.25rem; container: short-study / inline-size }
+@media (max-width: 41rem) {
+  .feature { font-size: clamp(1.125rem, 5.25vw, 1.375rem) }
+  .example, .algorithms { display: block }
+  .example p { padding: 0 0 1rem; font-size: 1.25rem }
+  .example dl { font-size: 0.875rem }
+  .algorithms div:nth-child(odd) { padding-right: 0 }
+  .algorithms div + div { margin-top: 1rem }
 }
-@container short-study (width < 15rem) {
-  .controls { margin-top: 0 }
-  .track { grid-row: 1 }
+@media (max-width: 22rem) {
+  .formats dl div { grid-template-columns: 1fr; gap: 0.125rem }
+  .section-head { margin-bottom: 1rem }
 }
-@container short-study (width >= 15rem) {
-  .controls {
-    grid-template-columns: auto 1fr auto;
-    gap: min(24px, 5vw);
-    margin-top: 8px;
-  }
-  .control-label { gap: 16px }
-  .track { grid-area: auto }
-  .controls :is(input, button) { scroll-margin-block-start: calc(40svh + 101px) }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important }
+  a.installer:is(:active, :hover, :focus-visible), a.installer:is(:hover, :focus-visible)::before,
+  a:is(:hover, :focus-visible) svg { transform: none !important }
+  footer.waiting::before, footer.waiting::after { opacity: 1 }
 }
-
 @media (forced-colors: active) {
-  .track:has(:focus-visible) { outline-color: Highlight }
   summary::after { content: '+'; background: none; color: ButtonText; line-height: 1 }
   details[open] > summary::after { content: '−' }
-  input[type="range"] { appearance: auto }
 }

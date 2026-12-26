@@ -1,4 +1,6 @@
 type PublicURL = `https://${string}`
+export const platforms = ['macOS', 'Windows', 'Linux'] as const
+export type Platform = typeof platforms[number]
 type Capture = {
   src: `/src/approved/${string}`
   alt: string
@@ -6,7 +8,7 @@ type Capture = {
 
 export interface Release {
   version: string | null
-  action: { label: string, href: PublicURL } | null
+  downloads: Partial<Record<Platform, PublicURL>>
   links: Partial<Record<'Manual' | 'Support' | 'Privacy' | 'Legal', PublicURL>>
   captures: { simple?: Capture, advanced?: Capture } | null
   audio: { dry: string, wet: string } | null
@@ -18,7 +20,7 @@ export interface Release {
 // Owner-approved public data only. No build discovery or runtime requests.
 export const release: Release = {
   version: null,
-  action: null,
+  downloads: {},
   links: {},
   captures: null,
   audio: null,
