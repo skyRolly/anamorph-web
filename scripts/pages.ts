@@ -1,0 +1,83 @@
+import { strict as assert } from 'node:assert'
+import { createHash } from 'node:crypto'
+import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
+import { pagesTarget } from './pages-target.ts'
+
+const { sha, url } = pagesTarget()
+const marker = `<meta name="anamorph-commit" content="${sha}">`
+const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex')
+type Manifest = Record<string, string>
+
+function prepare() {
+  const manifest: Manifest = {}
+  const index = 'dist/index.html'
+  // The Pages archiver dereferences symlinks. Reject them before stamping
+  // any files, along with unexpected public files and source maps.
+  const files: string[] = []
+  for (const entry of readdirSync('dist', { recursive: true, withFileTypes: true })) {
+    const file = `${entry.parentPath}/${entry.name}`.replace(/^dist\//, '')
+    if (entry.isDirectory() && file === 'assets') continue
+    const asset = /^assets\/[\w.-]+-[\w-]{8}\.(?:css|js|woff2|svg|png|jpe?g|avif|webp)$/
+    assert(entry.isFile() && (['index.html', 'Geist-LICENSE.txt'].includes(file) || asset.test(file)),
+      `Unexpected production file: ${file}`)
+    files.push(file)
+  }
+  const html = readFileSync(index, 'utf8')
+  assert(html.includes('<meta name="robots" content="noindex, nofollow">'))
+  assert(html.includes('<title>Anamorph — Stereo imaging plug-in by RollyTech</title>'))
+  assert.equal(html.match(/<svg class="still"/g)?.length, 4, 'Expected four inline SVG illustrations')
+  assert(!/anamorph-commit|localhost|127\.0\.0\.1|\/(?:reference|node_modules|src)\/|(?:href|src)="\//i.test(html),
+    'Unexpected development URL, root-relative asset or previously stamped build')
+  assert.match(html, /<script type="module"[^>]+src="\.\/assets\/[^"]+\.js"/)
+  assert.match(html, /<link rel="stylesheet"[^>]+href="\.\/assets\/[^"]+\.css"/)
+  assert.match(html, /href="\.\/assets\/geist-[^"]+\.woff2"/)
+  assert(readFileSync('dist/Geist-LICENSE.txt').equals(readFileSync('public/Geist-LICENSE.txt')))
+  writeFileSync(index, html.replace('</head>', `  ${marker}\n  </head>`))
+
+  for (const file of files) {
+    const bytes = readFileSync('dist/' + file)
+    assert(bytes.length > 0, `Empty production file: ${file}`)
+    manifest[file] = hash(bytes)
+    console.log(file, bytes.length, 'bytes')
+  }
+  for (const match of html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)) {
+    assert(manifest[match[1]], `Missing production asset: ${match[1]}`)
+  }
+  const output = process.env.GITHUB_OUTPUT
+  if (output) appendFileSync(output, `manifest=${JSON.stringify(manifest)}\n`)
+  else console.log(JSON.stringify(manifest))
+}
+
+async function verify() {
+  const manifest: Manifest = JSON.parse(process.env.PAGES_MANIFEST || '{}')
+  assert(manifest['index.html'] && manifest['Geist-LICENSE.txt'], 'Missing build manifest')
+  const deadline = Date.now() + 11 * 60_000
+  async function check(file: string) {
+    const target = file === 'index.html' ? url : new URL(file, url)
+    assert(target.href.startsWith(url.href), 'Asset outside project')
+    const res = await fetch(target, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15_000) })
+    assert.equal(res.status, 200, `${target} returned HTTP ${res.status}`)
+    const bytes = Buffer.from(await res.arrayBuffer())
+    if (file === 'index.html') assert(bytes.includes(marker), `${target} does not yet serve ${sha}`)
+    assert.equal(hash(bytes), manifest[file], `Published bytes differ at ${target}`)
+    console.log(`Verified ${target}`)
+  }
+
+  // Fetch the ordinary public address, without credentials or a cache-busting URL.
+  for (;;) {
+    try {
+      await check('index.html')
+      await Promise.all(Object.keys(manifest).filter(f => f !== 'index.html').map(check))
+      return
+    } catch (error) {
+      console.error(`Checking ${url} for ${sha}:`, error)
+      if (Date.now() >= deadline) throw error
+      await delay(15_000)
+    }
+  }
+}
+
+if (process.argv[2] === 'prepare') prepare()
+else if (process.argv[2] === 'verify') await verify()
+else throw new Error('Expected prepare or verify')

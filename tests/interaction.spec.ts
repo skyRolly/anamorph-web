@@ -3,7 +3,7 @@ import { AxeBuilder } from '@axe-core/playwright'
 import { capture, capturePath, move, settle } from './browser.ts'
 
 async function open(page: Page, hash = '') {
-  await page.goto('/' + hash)
+  await page.goto('./' + hash)
   await page.evaluate(() => document.fonts.ready)
   await settle(page)
 }
@@ -219,7 +219,7 @@ for (const fallback of ['disabled JS', 'no canvas', 'drawing error']) {
           CanvasRenderingContext2D.prototype.stroke = () => { throw new Error('Test renderer failure') }
         })
       }
-      await page.goto('/')
+      await page.goto('./')
       await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
       await expect(page.locator('canvas')).toBeHidden()
       await expect(page.locator('.controls')).toBeHidden()

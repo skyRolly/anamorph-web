@@ -19,7 +19,7 @@ test('a real 200% Chromium zoom reflows text and keeps the opening, Width and in
   })
   try {
     const page = context.pages()[0]
-    await page.goto('/')
+    await page.goto('./')
     await page.evaluate(() => document.fonts.ready)
     expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual([720, 450, 2])
     await expect(page.locator('.mono .words')).toBeInViewport({ ratio: 1 })
@@ -31,7 +31,7 @@ test('a real 200% Chromium zoom reflows text and keeps the opening, Width and in
     await page.keyboard.press('Home')
     await expect(page.locator('output')).toHaveText('0%')
     await expect(page.locator('#width')).toBeInViewport({ ratio: 1 })
-    await page.goto('/#features')
+    await page.goto('./#features')
     await page.locator('#expand').click()
     await page.locator('.settings summary').click()
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(720)
@@ -45,7 +45,7 @@ test('a touch swipe scrolls the page and touch dragging Width leaves the page in
     baseURL, isMobile: true, hasTouch: true, deviceScaleFactor: 3, viewport: { width: 390, height: 844 },
   })
   try {
-    await page.goto('/')
+    await page.goto('./')
     await page.evaluate(() => document.fonts.ready)
     await settle(page)
     // The backing store is capped at 2× on a 3× screen.
@@ -70,7 +70,7 @@ test('a touch swipe scrolls the page and touch dragging Width leaves the page in
     await page.locator('.measure > details > summary').first().tap()
     await expect(page.getByText('Velvet Noise')).toBeVisible()
     await page.locator('#features').screenshot({ path: capturePath(page, '14-features-touch') })
-    await page.goto('/#study')
+    await page.goto('./#study')
     await settle(page)
     const width = page.getByRole('slider')
     await expect(width).toBeInViewport({ ratio: 1 })
