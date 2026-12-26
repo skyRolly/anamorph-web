@@ -21,7 +21,6 @@ for (const [width, height] of viewports) {
     if (height <= 320) {
       await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
       await expect(page.locator('.mark img')).toBeVisible()
-      await capture(page, 'normal-flow', true)
       await page.goto('./#download')
     } else {
       await expect(page.locator('.opening')).toHaveClass(/motion/)
@@ -62,10 +61,20 @@ for (const [width, height] of viewports) {
     await page.waitForFunction(() => !document.querySelector('footer.waiting') || document.querySelector('footer')!.getBoundingClientRect().top >= innerHeight)
     await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))))
     await capture(page, '12-features')
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+    // The footer can start fading in while the index is still on screen.
+    // Check the actual scroll position and painted crest before accepting it.
+    await page.keyboard.press('End')
+    await expect.poll(() => page.locator('footer').evaluate(el =>
+      Math.abs(el.getBoundingClientRect().bottom - innerHeight))).toBeLessThan(1)
+    await expect(page.getByRole('link', { name: 'Back to top' })).toBeInViewport({ ratio: 1 })
     await expect(page.locator('footer')).not.toHaveClass(/waiting/)
+    await settle(page)
     await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))))
-    await capture(page, '13-horizon')
+    const ending = pixels(await page.screenshot({ path: capturePath(page, '13-horizon') }), 1)
+    const crown = height - (width <= 928 ? 56 : 104)
+    const blue = [-2, -1, 0, 1, 2].map(dy => ending.at(width / 2, crown + dy + 0.5, 2))
+    expect(Math.max(...blue)).toBeGreaterThan(90)
+    if (height <= 320) await capture(page, 'normal-flow', true)
     expect(errors).toEqual([])
   })
 }
