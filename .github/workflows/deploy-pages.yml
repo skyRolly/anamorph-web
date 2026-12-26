@@ -1,0 +1,191 @@
+name: Anamorph — Build, Test, Deploy & Verify
+on:
+  push:
+    branches: ['**']
+
+permissions: {}
+
+# The shared URL must still serve this run's build when verification finishes.
+concurrency:
+  group: github-pages-preview
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  build:
+    name: Build and test
+    if: github.ref_type == 'branch' && !github.event.deleted && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      url: ${{ steps.pages.outputs.base_url }}
+      manifest: ${{ steps.production.outputs.manifest }}
+      artifact: ${{ steps.production.outputs.artifact }}
+      unit: ${{ steps.unit.outcome }}
+      compile: ${{ steps.compile.outcome }}
+      smoke: ${{ steps.smoke.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        id: pages
+      - run: npm ci
+      - name: Unit tests
+        id: unit
+        run: npm test
+      - name: TypeScript and production build
+        id: compile
+        run: npm run build
+      - name: Validate and identify the Pages files
+        id: production
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          node scripts/pages.ts prepare
+          echo "artifact=github-pages-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - run: npx playwright install --with-deps chromium
+      - name: Test this build under the project path
+        id: smoke
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: npx playwright test -c playwright.pages.config.ts --project=chromium tests/pages.spec.ts
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: ${{ steps.production.outputs.artifact }}
+          path: dist/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && steps.smoke.outcome == 'failure'
+        with:
+          name: build-diagnostics-${{ github.run_attempt }}
+          path: test-results/
+          retention-days: 7
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    outputs:
+      url: ${{ steps.publish.outputs.page_url }}
+      deployed_at: ${{ steps.time.outputs.utc }}
+    steps:
+      # Queue order can differ from push order. Also cover manual re-runs of
+      # older commits, even when a newer deployment failed its live checks.
+      - name: Refuse to replace a newer successful deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/runs"
+          current=$(gh api "$runs/$GITHUB_RUN_ID")
+          workflow=$(jq -r .workflow_id <<< "$current")
+          since=$(jq -r .created_at <<< "$current")
+          newer=$(gh api --paginate -X GET "$runs" -F per_page=100 -f created=">=$since" \
+            --jq "if .total_count > 1000 then error(\"Run too old to check safely\") else
+                  .workflow_runs[] | select(.workflow_id == $workflow and .run_number > $GITHUB_RUN_NUMBER) | .id end")
+          for run in $newer; do
+            deployed=$(gh api --paginate "$runs/$run/jobs?filter=all&per_page=100" \
+              --jq '.jobs[] | select(.name == "Deploy to GitHub Pages" and .conclusion == "success") | .id')
+            if [[ -n "$deployed" ]]; then
+              echo "::error::Run $run already deployed a newer preview. Push a new commit to roll back."
+              exit 1
+            fi
+          done
+      - name: Publish the tested artifact
+        id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
+      - name: Record deployment time
+        id: time
+        run: echo "utc=$(date -u +%FT%TZ)" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Verify public preview
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      PAGES_URL: ${{ needs.deploy.outputs.url }}
+      PAGES_LIVE: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Verify public HTTPS, commit and every file checksum
+        env:
+          PAGES_MANIFEST: ${{ needs.build.outputs.manifest }}
+        shell: bash
+        run: node scripts/pages.ts verify 2>&1 | tee public-check.log
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Check live animation, assets, Width and navigation
+        shell: bash
+        run: npx playwright test -c playwright.pages.config.ts --project=chromium tests/pages.spec.ts 2>&1 | tee browser.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: live-diagnostics-${{ github.run_attempt }}
+          path: |
+            public-check.log
+            browser.log
+            test-results/
+          retention-days: 7
+
+  summary:
+    name: Preview report
+    if: always() && github.ref_type == 'branch' && !github.event.deleted && !github.event.repository.fork
+    needs: [build, deploy, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Report this run
+        env:
+          PAGES_URL: ${{ needs.deploy.outputs.url || needs.build.outputs.url }}
+          BUILT: ${{ needs.build.result }}
+          UNIT: ${{ needs.build.outputs.unit || 'skipped' }}
+          COMPILE: ${{ needs.build.outputs.compile || 'skipped' }}
+          SMOKE: ${{ needs.build.outputs.smoke || 'skipped' }}
+          DEPLOYED: ${{ needs.deploy.result }}
+          VERIFIED: ${{ needs.verify.result }}
+          STAMP: ${{ needs.deploy.outputs.deployed_at || 'No deployment recorded' }}
+        shell: bash
+        run: |
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          root="${PAGES_URL:-https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}}"
+          root="${root%/}/"
+          branch=$(jq -nr --arg branch "$GITHUB_REF_NAME" '$branch | @html')
+          {
+            echo "## Anamorph preview"
+            echo "**Deployment** $DEPLOYED · **Live verification** $VERIFIED · $STAMP"
+            echo
+            echo "[Shared preview]($root) · [Width study](${root}#study) · [Features](${root}#features)"
+            echo
+            echo "Branch <code>$branch</code> · [$GITHUB_SHA]($repo/commit/$GITHUB_SHA) · [Run $GITHUB_RUN_NUMBER]($repo/actions/runs/$GITHUB_RUN_ID)"
+            echo
+            echo "**Build and test** $BUILT · Unit tests $UNIT · TypeScript and Vite $COMPILE · Browser smoke $SMOKE"
+          } >> "$GITHUB_STEP_SUMMARY"
