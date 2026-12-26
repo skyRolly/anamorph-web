@@ -32,7 +32,7 @@ npm run review
 - `npm test` runs the Node tests for progress, curve continuity, exact B0 coordinates, the stereo projection and conditional release content.
 - `npm run test:browser` builds and tests Chromium only. `npm run test:browsers` builds and runs Chromium, Firefox and WebKit. Both commands start a fresh preview of this checkout’s `dist/` on port 4173. If the port is in use, Playwright stops before running tests or capturing screenshots.
 - Linux hosts may need the shared libraries installed by `npx playwright install --with-deps`. The tests use `CHROMIUM_PATH`, then `/usr/bin/chromium` if present, then Playwright Chromium. `WEBKIT_PATH` can point to a local Playwright WebKit executable.
-- The suite captures progress 0, 0.43, 0.64, 0.85 and 1 plus the feature index at nine sizes. See `test-results/captures/<engine>/<width>x<height>/`. Other checks cover the actual rendered B0 edges, copy clearance, keyboard and touch input, orientation, scroll restoration, reduced motion, no JavaScript, drawing failure, 200% zoom and axe accessibility rules. Browser emulation still needs a physical-device pass before launch.
+- The suite captures progress 0, 0.43, 0.64, 0.85 and 1 plus the feature index at eleven sizes. See `test-results/captures/<engine>/<width>x<height>/`. Other checks cover the actual rendered B0 edges, copy clearance, keyboard and touch input, orientation, scroll restoration, reduced motion, no JavaScript, drawing failure, 200% zoom and axe accessibility rules. Browser emulation still needs a physical-device pass before launch.
 - After a full Chromium run, `npm run review` generates `review/comparison.png` and `review/index.html`. Open the HTML to compare each desktop image against its reference with the overlay slider. The phone renders adapt the five desktop references. If local HTML is restricted, serve the review on loopback with `npm run preview -- --outDir review --host 127.0.0.1 --port 4182`. The review folder is private QA material.
 
 ## How it works
@@ -52,6 +52,28 @@ Edit `src/release.ts` only with approved public information. `src/publication.ts
 3. Optional product images belong in `src/approved/`. Set `captures.simple` or `captures.advanced` to a local path such as `/src/approved/simple.png` and descriptive `alt` text. A single capture gets a full-size link. Two enable the Simple / Advanced switch. Use real, sharp images. Keep unapproved files out of `public/`, which Vite copies unconditionally.
 4. The optional `audio` field is reserved. This preview has no player. Any future audio comparison requires approved, matched, time-aligned dry and wet renders, explicit playback and a stop control.
 
-## Static hosting
+## GitHub Pages preview
 
-The preview includes `noindex, nofollow` in `index.html`. Keep it until the owner authorizes indexing. After approval, rebuild and serve only the **contents of `dist/`** from a static HTTPS host. Serve `index.html` as the directory index, preserve `assets/` and the font license, revalidate HTML and cache fingerprinted files for the long term. Hash links need no route rewrites. Keep the brief, references, review images and test output private. No build script deploys the site, changes DNS or publishes a release.
+The [shared public preview](https://skyrolly.github.io/anamorph-web/) includes the [Width study](https://skyrolly.github.io/anamorph-web/#study) and [Features](https://skyrolly.github.io/anamorph-web/#features). Keep `noindex, nofollow` until indexing is approved. Anyone with the URL can view it. Treat every branch push as public. Production hosting, custom domains, DNS and releases are separate.
+
+[The workflow](.github/workflows/deploy-pages.yml) runs on branch pushes, including branch creation, nested names and the push resulting from a merge. It ignores tags, deletions and fork repositories. Opening a pull request adds no deployment. A push to its branch in this repository still runs normally. Deleting a branch leaves the last published site in place.
+
+- **One-time setup** — Keep Settings → Pages → Source on **GitHub Actions**. In Settings → Environments → github-pages, set **Deployment branches and tags** to **No restriction**, with no required reviewers or wait timers. Restrict repository write access to trusted contributors.
+- **Inheritance** — The owner must manually merge this workflow into `main` once. Only pushes containing the workflow can run it. New branches from the updated `main` inherit it automatically. Bring older branches up to date before relying on deployments.
+- **Build** — The runner checks out the triggering SHA on Node 24, runs `npm ci`, `npm test` and `npm run build` (TypeScript and Vite) once, validates the file list and embeds a hidden commit meta tag in the built HTML. Chromium tests that exact build under the project path. Only `dist/` goes to Pages. Build failures leave the previous preview intact.
+- **Ordering** — One [repository-wide queue](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) covers build through live verification. Active runs finish. GitHub queues up to 100 waiting runs and cancels overflow. Wait order can differ from push order. The deploy job refuses to overwrite a newer successful deployment, including on a retry.
+- **Verification** — After publication, unauthenticated HTTPS requests check the normal URL, commit and SHA-256 of every file. Allow about 11 minutes for cache propagation. Chromium checks fonts, SVG, canvas, scrolling, Width, anchors, disclosures and browser errors. A failed live check leaves the published build in place and fails the workflow.
+
+### Monitor and recover
+
+Open [Actions](https://github.com/skyRolly/anamorph-web/actions) and select the run for the push. The summary links the branch's commit and preview and separates deployment from verification. Inspect the first failing step and download any diagnostics from the run's Artifacts section. Browser failures include a screenshot and trace. Check the environment rules for a rejected branch. For a stale preview, compare the published `meta[name="anamorph-commit"]` value in page source with the run SHA. Check asset status codes and MIME types for a blank page.
+
+Retry transient failures with **Re-run failed jobs** while the build artifact is available (one day). Otherwise re-run all jobs for the latest push. To restore a known good version, use `git revert` on a development branch or restore the previous website files in a **new commit**, keeping the workflow. Push that commit and check its live verification.
+
+For a full live browser pass, check out the deployed commit locally, install dependencies and browsers as above, and run the following. The tests use browser emulation and write captures to `test-results/`.
+
+```sh
+export PAGES_URL=https://skyrolly.github.io/anamorph-web/
+export GITHUB_SHA=$(git rev-parse HEAD)
+PAGES_LIVE=true npx playwright test -c playwright.pages.config.ts
+```

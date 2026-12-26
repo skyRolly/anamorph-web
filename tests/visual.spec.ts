@@ -7,7 +7,7 @@ const reference = JSON.parse(readFileSync('reference/b0-centerlines.json', 'utf8
   curves: { left: Rim, right: Rim }, flareAnchor: Point
 }
 const viewports = [
-  [1440, 900], [390, 844], [360, 800], [320, 568], [768, 1024],
+  [1920, 1080], [1440, 900], [1366, 768], [390, 844], [360, 800], [320, 568], [768, 1024],
   [1024, 768], [844, 390], [667, 320], [568, 320],
 ]
 const moments = [
@@ -74,7 +74,7 @@ for (const [width, height] of viewports) {
     page.on('pageerror', error => errors.push(error.message))
     page.on('response', response => { if (response.status() >= 400) errors.push(response.url()) })
     await page.setViewportSize({ width, height })
-    await page.goto('/')
+    await page.goto('./')
     await page.evaluate(() => document.fonts.ready)
     await expect(page.locator('.opening')).toHaveClass(/motion/)
     for (const [p, name, visible] of moments) {
@@ -104,7 +104,7 @@ for (const [width, height] of viewports) {
 }
 
 test('reverse and fast direct jumps produce the same drawing, including at the crossing', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await page.evaluate(() => document.fonts.ready)
   const samples = [0, 0.18, 0.43, 0.64, 0.683, 0.85, 0.943, 1]
   const frames: string[] = []
@@ -127,7 +127,7 @@ test('reverse and fast direct jumps produce the same drawing, including at the c
 })
 
 test('no bright edge reaches the words as the lens narrows', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await page.evaluate(() => document.fonts.ready)
   for (const [width, height] of [[1440, 900], [390, 844], [768, 1024], [568, 320]]) {
     await page.setViewportSize({ width, height })
