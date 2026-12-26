@@ -1,17 +1,20 @@
 /**
- * Geometric reference for the Stereo to B0 passage.
- * Inputs are CSS pixels. Pass the object in ../b0-centerlines.json.
- * This deliberately simple sampler is for visual QA, outside the site build.
- * Sample the facing arcs first. Continue at each tip using returnPoint.
+ * Analytic reference for the Stereo hold through the isolated B0 arcs.
+ * Coordinates are CSS pixels. The only shape variable for either ring is R.
+ * For 0.350–0.588 every lit point is on its own mathematical circle.
+ * At 0.588 both exteriors have long since disappeared. Only the isolated,
+ * inward-facing arcs can then take on the exact asymmetric B0 profile.
  */
-const unit = x => Math.max(0, Math.min(1, x))
+const clamp = x => Math.min(1, Math.max(0, x))
 const mix = (a, b, t) => a + (b - a) * t
-const blend = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t)]
 const ease = (a, b, x) => {
-  const q = unit((x - a) / (b - a))
-  return q * q * (3 - 2 * q)
+  const t = clamp((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
 }
-const quintic = q => q * q * q * (10 + q * (6 * q - 15))
+const smooth = (a, b, x) => {
+  const t = clamp((x - a) / (b - a))
+  return t ** 3 * (10 + t * (6 * t - 15))
+}
 
 export const desktop = Object.freeze({
   x: 720, y: 428, stereo: 297, endY: 374, plane: 806
@@ -19,70 +22,54 @@ export const desktop = Object.freeze({
 
 export function pose(p, master, layout = desktop) {
   const { x, y, stereo, endY, plane } = layout
-  const scale = plane / 1024
-  const offset = stereo * 110 / 297
-  const map = ([a, b]) => [x + (a - 512) * scale, endY + (b - 512) * scale]
-  const { left, right } = master.curves
-  const overlap = 2 * (stereo - offset)
-  const separation = (right[3][0] - left[3][0]) * scale
-  const contact = overlap / (overlap + separation)
-  const approach = unit((p - 0.35) / 0.15)
-  const u = p < 0.5
-    ? contact * (1 - (1 - approach ** 2) ** 2)
-    : mix(contact, 1, ease(0.5, 0.588, p))
-  const gap = mix(-overlap, separation, u)
-  const open = unit(gap / separation)
-  const middle = blend(left[3], right[3], 0.5)
-  const waist = blend([x, y], map(middle), u)
+  const s = plane / 1024
+  const L = master.curves.left[3][0], R = master.curves.right[3][0]
+  const a = clamp((p - 0.350) / 0.150)
+  const open = ease(0.500, 0.588, p)
+  const finish = smooth(0.588, 0.612, p)
+  const D = 2 * stereo * (1 - 110 / 297)
+  const gap = p < 0.500 ? -D * (1 - a * a) ** 2 : (R - L) * s * open
+  const radius = mix(stereo, 482 * s, open)
+  const mid = x + ((L + R) / 2 - 512) * s * open
+  const cy = mix(y, endY, open)
   const bias = open * ease(0, 0.35, open)
-  const flare = waist.map((v, i) => v + bias * scale * (master.flareAnchor[i] - middle[i]))
+  const flare = [
+    mid + (master.flareAnchor[0] - (L + R) / 2) * s * bias,
+    cy + (master.flareAnchor[1] - 512) * s * bias
+  ]
 
-  // half = 0 for top and 1 for bottom. In both halves t runs downwards.
-  function facing(side, half, t) {
+  // Angle zero is the facing point. Positive angles move down the screen.
+  function ring(side) {
     const sign = side === 'left' ? 1 : -1
-    const j = half * 3
-    const [a, b, c, d] = master.curves[side].slice(j, j + 4).map(map)
-    const ab = blend(a, b, t), bc = blend(b, c, t), cd = blend(c, d, t)
-    const v = blend(ab, bc, t), w = blend(bc, cd, t)
-    const bx = w[0] - v[0], by = w[1] - v[1]
-    const len = Math.hypot(bx, by)
-    const nx = sign * by / len, ny = -sign * bx / len
-    const start = [x - sign * offset + stereo * nx, y + stereo * ny]
-    const target = blend(v, w, t)
-    return {
-      point: blend(start, target, u), start, target,
-      normal: [nx, ny], angle: Math.atan2(ny, sign * nx)
+    const points = master.curves[side]
+    const cx = mid - sign * (radius + gap / 2)
+    const virtualX = points[3][0] - sign * 482
+    const point = angle => [cx + sign * radius * Math.cos(angle), cy + radius * Math.sin(angle)]
+    const polar = ([bx, by]) => Math.atan2(by - 512, sign * (bx - virtualX))
+    const top = polar(points[0]), bottom = polar(points[6])
+
+    function light(angle) {
+      const t = Math.abs(angle), limit = angle < 0 ? -top : bottom
+      const edge = mix(Math.PI + 0.94, limit, smooth(0.399, 0.5, p))
+      const feather = mix(1.43, 0.268, ease(0.414, 0.505, p))
+      const remaining = 1 - ease(0.402, 0.495, p) * ease(edge - feather, edge, t)
+      const returnLight = 1 - 0.85 * ease(0.404, 0.496, p) * ease(0.7, 2.94, t)
+      return remaining * returnLight
     }
-  }
 
-  // t runs from the attached tip to the far pole, on either return.
-  function returnPoint(side, half, t) {
-    const sign = side === 'left' ? 1 : -1
-    const tip = facing(side, half, half)
-    const angle = mix(tip.angle, half ? Math.PI : -Math.PI, t)
-    const normal = [sign * Math.cos(angle), Math.sin(angle)]
-    const radius = plane * 350 / 806
-    const w = map(master.curves[side][3])
-    const near = tip.target.map((v, i) => v - radius * tip.normal[i])
-    const far = [w[0] - sign * radius, w[1]]
-    const center = blend(near, far, ease(0, 1, t))
-    const start = [x - sign * offset + stereo * normal[0], y + stereo * normal[1]]
-    const target = center.map((v, i) => v + radius * normal[i])
-    return { point: blend(start, target, u), angle }
+    // Project the final cubic onto the circle along its polar ray. Use only
+    // this open sector for the last optical correction, never a closed ring.
+    function facing(half, t) {
+      const i = 3 * half
+      const z = 1 - t
+      const cubic = k => z ** 3 * points[i][k] + 3 * z * z * t * points[i + 1][k]
+        + 3 * z * t * t * points[i + 2][k] + t ** 3 * points[i + 3][k]
+      const bx = cubic(0), by = cubic(1)
+      const angle = polar([bx, by])
+      const r = radius + finish * s * (Math.hypot(bx - virtualX, by - 512) - 482)
+      return { angle, point: [cx + sign * r * Math.cos(angle), cy + r * Math.sin(angle)] }
+    }
+    return { cx, cy, radius, top, bottom, point, facing, light }
   }
-
-  // Smooth angular attenuation. Use a common exposure profile on both
-  // sides of the tip. The final tapered master takes over as this fades.
-  function visibility(side, half, angle) {
-    const tip = facing(side, half, half)
-    const a = Math.abs(angle), b = Math.abs(tip.angle)
-    // Match the opposite pole on both returns despite unequal B0 tip angles.
-    const r = a / b + (2.8 - Math.PI / b) * ease(b, Math.PI, a)
-    const end = mix(3.9, 1, quintic(unit((p - 0.36) / 0.17)))
-    const width = mix(1.5, 0.27, ease(0.367, 0.534, p))
-    const outer = 1 - 0.77 * ease(0.368, 0.482, p) * ease(0.7, 2.5, r)
-    return outer * (1 - ease(0.363, 0.52, p) * ease(end - width, end, r))
-  }
-
-  return { u, gap, open, waist, flare, facing, returnPoint, visibility }
+  return { left: ring('left'), right: ring('right'), gap, radius, open, finish, flare }
 }
