@@ -217,6 +217,7 @@ function draw(){
     ctx.restore()
   }
   if(check.checked){
+    ctx.save()
     ctx.globalCompositeOperation='source-over'
     ctx.strokeStyle='rgba(255,222,162,.84)'
     ctx.lineWidth=1/s
@@ -230,6 +231,7 @@ function draw(){
       ctx.moveTo(r.cx,r.cy-6/s);ctx.lineTo(r.cx,r.cy+6/s)
       ctx.save();ctx.setLineDash([]);ctx.stroke();ctx.restore()
     }
+    ctx.restore()
   }
   ctx.globalCompositeOperation='source-over'
   const m=ctx.getTransform()
