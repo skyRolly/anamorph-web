@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Anamorph · Circle study</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark;background:#040911;color:#e4effb;font:16px/1.45 "Helvetica Neue",Arial,sans-serif}
+body{margin:0;background:radial-gradient(ellipse 70% 32% at 50% 20%,#0a1a29,transparent)}
+main{width:min(1168px,90vw);margin:auto;padding-bottom:9vh}
+header,.bar,.head,.ticks{display:flex;align-items:center;justify-content:space-between}
+header{padding:29px 0 13px;color:#aac1d0;font-size:.91rem}
+header strong{text-transform:uppercase;font-size:.91rem;letter-spacing:.19em;color:#e5edf6}
+a,button{color:inherit;text-decoration:none}
+canvas{display:block;width:100%;height:clamp(250px,60svh,670px)}
+div.panel{max-width:850px;margin:0 auto}
+.ticks{display:grid;grid-template-columns:1fr 1fr 1fr}
+button{font:inherit;cursor:pointer;background:none;border:none;padding:0;min-height:44px}
+.ticks button{justify-self:start;font-size:.91rem;color:#9ab2c4}
+.ticks button:last-child{justify-self:end}
+.ticks button:nth-child(2){position:relative;justify-self:center;left:39%}
+.ticks button:hover,.head button:hover,a:hover{color:white}
+#slider{display:block;width:100%;margin:0;accent-color:#9ed1e0;height:28px;cursor:ew-resize}
+label{display:flex;align-items:center;gap:7px;cursor:pointer}
+#guides{accent-color:#afe2ed;width:16px;height:16px}
+.bar{font-variant-numeric:tabular-nums;color:#bbcedf;font-size:.9rem;margin:14px 0;gap:20px}
+#play{min-width:98px;border:1px solid #37546e;border-radius:10px;color:#dbedf5;background:#0b1925}
+#play:hover{border-color:#83b9c8}
+output{font-variant-numeric:tabular-nums;color:#afbfcf}
+p{margin:.7em 0 0;color:#aebdca;max-width:58ch}
+section{margin-top:12vh;padding-top:26px}
+h1{font-size:clamp(2.65rem,5vw,4.1rem);font-weight:300;letter-spacing:-.046em;line-height:1.05;margin:0}
+.head{margin-bottom:42px;align-items:end}
+.head button{font-size:.91rem;color:#bdcfe0}
+details{border-top:1px solid #263343}
+details:last-of-type{border-bottom:1px solid #263343}
+summary,.inside{display:grid;grid-template-columns:8% 41% 1fr 36px}
+summary{list-style:none;align-items:center;min-height:86px;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary small{color:#91aebf;letter-spacing:.08em}
+summary strong{font-size:clamp(1.35rem,2.1vw,1.88rem);font-weight:400;letter-spacing:-.032em}
+summary span{font-size:1.05rem;color:#a7b8c9}
+summary:after{content:"+";justify-self:end;font:300 28px/1 "Helvetica Neue",Arial;color:#adbfce}
+details[open] summary:after{content:"−"}
+details[open],details:focus-within{border-color:#466578}
+summary:hover span,details[open] summary span{color:#e2ecf4}
+summary:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #91d8f2;outline-offset:4px}
+.inside{padding:8px 0 40px;color:#cad6df}
+.inside p{grid-column:2;margin:0;padding-right:12%;line-height:1.65}
+.example{grid-column:3/5;display:grid;grid-template-columns:42% 1fr}
+.example div{font-size:1.4rem;letter-spacing:-.025em}
+.example small{display:block;text-transform:uppercase;letter-spacing:.15em;font-size:.69rem;margin:4px 0 12px;color:#9fbccc}
+dl{margin:0;font-size:.94rem;display:grid;grid-template-columns:1fr auto;font-variant-numeric:tabular-nums}
+dt,dd{margin:0;padding:9px 0;border-top:1px solid #212d39}
+dt{color:#a8bcce}dd{text-align:right;color:#ecf8ff}
+.note{font-size:.87rem;max-width:unset;margin-top:24px;color:#8ca3b7}
+@media(max-width:850px){.inside{display:block;padding-left:8%}.inside p{padding:0}.example{margin-top:24px}.bar{gap:12px;flex-wrap:wrap}summary{grid-template-columns:8% 1fr 27px;min-height:100px;padding:14px 0}summary small{grid-row:1;grid-column:1}summary strong{grid-column:2}summary span{grid-column:2;grid-row:2;font-size:.94rem}summary:after{grid-column:3;grid-row:1/3}.head{margin-bottom:26px}.ticks button:nth-child(2){left:25%}section{margin-top:64px}}
+@media(max-width:540px){main{width:89vw}canvas{height:clamp(190px,34svh,360px);width:100%}output{width:100%}header{font-size:.81rem}header strong{font-size:.78rem}summary{grid-template-columns:10% 1fr 24px}.example{display:block}.example div{margin:0 0 14px}.inside{padding-left:10%}.ticks button{font-size:.82rem}}
+</style>
+</head>
+<body>
+<main>
+<header><strong>Anamorph</strong><a href="#features">Features ↓</a></header>
+<canvas aria-label="Two equal circular rims moving apart. The guide rings show their complete unlit paths."></canvas>
+<div class="panel">
+<div class="ticks"><button data-p="350">Stereo</button><button data-p="500">Contact</button><button data-p="588">Open arcs</button></div>
+<input type="range" min="350" max="588" step="1" id="slider" aria-label="Circle separation" value="435">
+<div class="bar"><button id="play">Play</button><label><input type="checkbox" id="guides">Show full circles</label><output id="size"> </output></div>
+<p class="note">Drag the slider to check the curves in either direction. Guides trace the original circles, including the parts that have faded. The readout shows the full ring’s horizontal and vertical diameters in CSS pixels.</p>
+</div>
+<section id="features">
+<div class="head"><h1>Features</h1><button id="expand">Expand all</button></div>
+<details><summary><small>01</small><strong>Create width.</strong><span>Turn a single source into stereo.</span></summary>
+<div class="inside"><p>Choose an algorithm to create Side from Mid. Amount sets how much Side is generated. Width scales the Side already in the signal. With no Side, raising Width alone has no effect.</p>
+<div class="example"><div><small>Factory preset</small>Mono To Stereo</div><dl><dt>Algorithm</dt><dd>Velvet Noise</dd><dt>Amount</dt><dd>80%</dd><dt>Density</dt><dd>60%</dd><dt>Width</dt><dd>115%</dd></dl></div></div></details>
+<details><summary><small>02</small><strong>Shape each band.</strong><span>Keep the lows centered. Open the highs.</span></summary>
+<div class="inside"><p>In Advanced, place up to three splits to shape the width of one to four bands. Use Band Solo to listen to a range in isolation. Mono Maker folds the lows into mono below the cutoff.</p>
+<div class="example"><div><small>Factory preset</small>Wide Master</div><dl><dt>Global Width</dt><dd>112%</dd><dt>Low band</dt><dd>90%</dd><dt>High band</dt><dd>125%</dd><dt>Mono Maker</dt><dd>90 Hz</dd></dl></div></div></details>
+<details><summary><small>03</small><strong>Inspect the signal.</strong><span>See the image. Listen to its parts.</span></summary><div class="inside"><p>Watch correlation and balance alongside peak and RMS levels. Solo Mid or Side to hear what lives in the center and what reaches the edges.</p></div></details>
+<details><summary><small>04</small><strong>Compare by ear.</strong><span>Match loudness before you decide.</span></summary><div class="inside"><p>Use Level Match to compare at a similar loudness. Switch between two setups with A/B or use Bypass to listen to the original.</p></div></details>
+<p class="note">Design study · Selected settings from the factory presets. The circle controls above are for reviewing motion only.</p>
+</section>
+</main>
+<script>
+'use strict'
+/**
+ * Analytic reference for the Stereo hold through the isolated B0 arcs.
+ * Coordinates are CSS pixels. The only shape variable for either ring is R.
+ * For 0.350–0.588 every lit point is on its own mathematical circle.
+ * At 0.588 both exteriors have long since disappeared. Only the isolated,
+ * inward-facing arcs can then take on the exact asymmetric B0 profile.
+ */
+const clamp = x => Math.min(1, Math.max(0, x))
+const mix = (a, b, t) => a + (b - a) * t
+const ease = (a, b, x) => {
+  const t = clamp((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+const smooth = (a, b, x) => {
+  const t = clamp((x - a) / (b - a))
+  return t ** 3 * (10 + t * (6 * t - 15))
+}
+
+const desktop = Object.freeze({
+  x: 720, y: 428, stereo: 297, endY: 374, plane: 806
+})
+
+function pose(p, master, layout = desktop) {
+  const { x, y, stereo, endY, plane } = layout
+  const s = plane / 1024
+  const L = master.curves.left[3][0], R = master.curves.right[3][0]
+  const a = clamp((p - 0.350) / 0.150)
+  const open = ease(0.500, 0.588, p)
+  const finish = smooth(0.588, 0.612, p)
+  const D = 2 * stereo * (1 - 110 / 297)
+  const gap = p < 0.500 ? -D * (1 - a * a) ** 2 : (R - L) * s * open
+  const radius = mix(stereo, 482 * s, open)
+  const mid = x + ((L + R) / 2 - 512) * s * open
+  const cy = mix(y, endY, open)
+  const bias = open * ease(0, 0.35, open)
+  const flare = [
+    mid + (master.flareAnchor[0] - (L + R) / 2) * s * bias,
+    cy + (master.flareAnchor[1] - 512) * s * bias
+  ]
+
+  // Angle zero is the facing point. Positive angles move down the screen.
+  function ring(side) {
+    const sign = side === 'left' ? 1 : -1
+    const points = master.curves[side]
+    const cx = mid - sign * (radius + gap / 2)
+    const virtualX = points[3][0] - sign * 482
+    const point = angle => [cx + sign * radius * Math.cos(angle), cy + radius * Math.sin(angle)]
+    const polar = ([bx, by]) => Math.atan2(by - 512, sign * (bx - virtualX))
+    const top = polar(points[0]), bottom = polar(points[6])
+
+    function light(angle) {
+      const t = Math.abs(angle), limit = angle < 0 ? -top : bottom
+      const edge = mix(Math.PI + 0.94, limit, smooth(0.399, 0.5, p))
+      const feather = mix(1.43, 0.268, ease(0.414, 0.505, p))
+      const remaining = 1 - ease(0.402, 0.495, p) * ease(edge - feather, edge, t)
+      const returnLight = 1 - 0.85 * ease(0.404, 0.496, p) * ease(0.7, 2.94, t)
+      return remaining * returnLight
+    }
+
+    // Project the final cubic onto the circle along its polar ray. Use only
+    // this open sector for the last optical correction, never a closed ring.
+    function facing(half, t) {
+      const i = 3 * half
+      const z = 1 - t
+      const cubic = k => z ** 3 * points[i][k] + 3 * z * z * t * points[i + 1][k]
+        + 3 * z * t * t * points[i + 2][k] + t ** 3 * points[i + 3][k]
+      const bx = cubic(0), by = cubic(1)
+      const angle = polar([bx, by])
+      const r = radius + finish * s * (Math.hypot(bx - virtualX, by - 512) - 482)
+      return { angle, point: [cx + sign * r * Math.cos(angle), cy + r * Math.sin(angle)] }
+    }
+    return { cx, cy, radius, top, bottom, point, facing, light }
+  }
+  return { left: ring('left'), right: ring('right'), gap, radius, open, finish, flare }
+}
+
+const master = {"curves":{"left":[[265.3109,126.1664],[400.5206,193.7492],[476.3609,356.5547],[476.3609,516.3137],[476.3609,677.9204],[386.7344,849.5765],[252.6866,902.4551]],"right":[[758.429,126.251],[616.6097,197.5139],[547.784,366.8984],[547.784,514.3904],[547.784,692.6228],[640.9925,836.6291],[750.6908,891.8693]]},"flareAnchor":[534.428,511.397]}
+const slider=document.querySelector('#slider'), check=document.querySelector('#guides')
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d')
+const size=document.querySelector('output'), play=document.querySelector('#play')
+const tau=2*Math.PI
+function draw(){
+  const p=Number(slider.value)/1000
+  const f=pose(p,master)
+  const rect=canvas.getBoundingClientRect()
+  const d=Math.min(3,Math.max(2,window.devicePixelRatio))
+  const w=Math.round(rect.width*d), h=Math.round(rect.height*d)
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  const s=Math.min(rect.width/1620,rect.height/842)
+  ctx.setTransform(1,0,0,1,0,0)
+  ctx.clearRect(0,0,w,h)
+  ctx.setTransform(w/rect.width,0,0,h/rect.height,0,0)
+  ctx.translate(rect.width/2,rect.height/2)
+  ctx.scale(s,s)
+  ctx.translate(-720,-404)
+  const thin=Math.max(1,0.48/s)
+  const q=ease(.415,.57,p)
+  ctx.globalCompositeOperation='screen'
+  for(const ring of [f.left,f.right]){
+    const side=ring===f.left?1:-1
+    ctx.save()
+    ctx.translate(ring.cx,ring.cy)
+    if(side<0)ctx.rotate(Math.PI)
+    const g=ctx.createConicGradient(0,0,0)
+    for(let k=0;k<=180;k++){
+      const phi=(k<=90?k:k-180)*tau/180
+      const a=side*phi
+      const v=(.36+.46*Math.pow(Math.max(0,Math.cos(a)),4))*ring.light(a)
+      g.addColorStop(k/180,'rgba(144,227,254,'+v+')')
+    }
+    ctx.strokeStyle=g
+    ctx.beginPath()
+    ctx.arc(0,0,ring.radius,0,tau)
+    for(const [width,opacity] of [[94,.012],[56,.022],[34,.045],[21,.066],[14,.09],[8,.135],[4,.26],[1.8,.99]]){
+      ctx.globalAlpha=opacity
+      ctx.lineWidth=width*thin+q*2.55
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+  if(f.open>0){
+    ctx.save()
+    ctx.translate(...f.flare)
+    ctx.scale(100*f.open,1.8)
+    const flare=ctx.createRadialGradient(0,0,0,0,0,1)
+    flare.addColorStop(0,'rgba(226,254,255,'+f.open+')')
+    flare.addColorStop(1,'rgba(105,228,255,0)')
+    ctx.fillStyle=flare
+    ctx.fillRect(-1,-1,2,2)
+    ctx.restore()
+  }
+  if(check.checked){
+    ctx.globalCompositeOperation='source-over'
+    ctx.strokeStyle='rgba(255,222,162,.84)'
+    ctx.lineWidth=1/s
+    ctx.setLineDash([4/s,5/s])
+    for(const r of [f.left,f.right]){
+      ctx.beginPath()
+      ctx.arc(r.cx,r.cy,r.radius,0,tau)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(r.cx-6/s,r.cy);ctx.lineTo(r.cx+6/s,r.cy)
+      ctx.moveTo(r.cx,r.cy-6/s);ctx.lineTo(r.cx,r.cy+6/s)
+      ctx.save();ctx.setLineDash([]);ctx.stroke();ctx.restore()
+    }
+  }
+  ctx.globalCompositeOperation='source-over'
+  const m=ctx.getTransform()
+  const px=([x,y])=>[(x*m.a+y*m.c+m.e)*rect.width/w,(x*m.b+y*m.d+m.f)*rect.height/h]
+  const span=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]))
+  const pointAt=angle=>px(f.left.point(angle))
+  const width=span(pointAt(0),pointAt(Math.PI))
+  const height=span(pointAt(-Math.PI/2),pointAt(Math.PI/2))
+  size.value='Ø '+width.toFixed(2)+' × '+height.toFixed(2)+' px'
+}
+let playing=0
+function stop(){cancelAnimationFrame(playing);playing=0;play.textContent='Play'}
+function show(value){slider.value=value;draw()}
+play.onclick=()=>{
+  if(playing){stop();return}
+  const start=slider.valueAsNumber>=588?350:slider.valueAsNumber
+  const t0=performance.now()
+  play.textContent='Pause'
+  function frame(t){
+    const curr=Math.min(588,start+(t-t0)/25)
+    show(curr)
+    if(curr>=588)stop()
+    else playing=requestAnimationFrame(frame)
+  }
+  playing=requestAnimationFrame(frame)
+}
+slider.oninput=()=>{stop();draw()}
+check.onchange=draw
+for(const el of document.querySelectorAll('[data-p]'))el.onclick=()=>{stop();show(el.dataset.p)}
+const rows=[...document.querySelectorAll('details')], expand=document.querySelector('#expand')
+function allOpen(){return rows.every(r=>r.open)}
+function update(){expand.textContent=allOpen()?'Collapse all':'Expand all'}
+for(const row of rows)row.ontoggle=update
+expand.onclick=()=>{const state=!allOpen();rows.forEach(row=>row.open=state);update()}
+window.addEventListener('resize',draw)
+draw()
+</script>
+</body>
+</html>

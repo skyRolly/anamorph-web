@@ -1,57 +1,57 @@
-# Anamorph · From two horizons to one icon
+# Anamorph · The circles behind the mark
 
-[Full implementation brief](IMPLEMENTATION.md) · [Motion study](motion.mp4) · [Transition geometry](arc-geometry.mjs) · [Feature artwork](features/) · [B0 master](b0/)
+[Full implementation brief](IMPLEMENTATION.md) · [Interactive study](roundness.html) · [24-second film](motion.mp4) · [Geometry](arc-geometry.mjs) · [B0 master](b0/)
 
-The visitor follows two circles until only their luminous inner edges remain. A dark enclosure settles around the light. As it recedes, the visitor recognizes the Anamorph icon. The first Mono horizon returns under the technical information.
+Two circles move apart. As their outer edges darken, the remaining light reveals the Anamorph mark. The enclosing edge appears and the whole image recedes into the product icon. A single horizon returns at the foot of the page.
 
-[![Upper lens, first contact, final two arcs, icon enclosure, product and Features](overview.png)](overview.png)
+[![The narrowing lens, contact, open arcs, enclosure, product and feature index](overview.png)](overview.png)
 
-Start with [IMPLEMENTATION.md](IMPLEMENTATION.md). This directory supersedes the earlier ring transition, infinity-shaped feature graphic and vectorscope ending. Preserve the Mono opening and the Stereo resting pose from the [original study](../frames/). The website runs on native scroll. All study sheets and film frames are for review only.
+Read [IMPLEMENTATION.md](IMPLEMENTATION.md) for the complete implementation task. Keep the early Mono and Stereo direction in the [original study](../frames/). This directory replaces earlier proposals for the ring transition, decorative Features graphics and vectorscope ending. Keep all review controls, films and reference sheets outside the website build.
 
-## 01 · The moving silhouette
+## 01 · Check the circles
 
-[![Twelve successive poses from two circles through contact to two illuminated arcs](transition.png)](transition.png)
+Download [roundness.html](roundness.html) and open it in a browser. It works offline. Select **Show full circles** and drag the slider back and forth. Try **Stereo**, **Contact** and **Open arcs**. The dashed rings reveal the full paths behind the dimming edges. The two numbers show horizontal and vertical diameters in CSS pixels. Scroll down to open the sample Features rows.
 
-Read the sheet left to right, top to bottom. The normalized progress values are 0.350, 0.385, 0.410, 0.435, 0.455, 0.471, 0.488, 0.500, 0.521, 0.541, 0.560 and 0.588. The last panel marks geometric registration. See [desktop-05](frames/desktop-05.png) for the final fine light.
+The study isolates p = 0.350–0.588 with simplified lighting. Use the film for the final optical correction, glint, enclosure and landing. The website itself follows native scroll.
 
-The visible tips come from the circular sectors with matching tangent directions. The far side of each ring continues beyond the tips as its light recedes. Track one point through the transition in each direction. Its position should never recoil when the outer edge disappears.
+[![Twelve successive poses from two true circles through contact to two exposed circular arcs](transition.png)](transition.png)
 
-[arc-geometry.mjs](arc-geometry.mjs) is a small independent reference for the paths. Supply the parsed [B0 centerlines](../b0-centerlines.json). The default dimensions match the desktop study. Pass the measured layout when testing another screen. The sampler focuses on geometry and angular attenuation. Brightness, bloom, text and enclosure are separate.
+Read left to right, top to bottom. The twelve positions are 0.350, 0.390, 0.414, 0.435, 0.455, 0.471, 0.488, 0.500, 0.521, 0.541, 0.560 and 0.588. Compare panels four and five against the guide circles. In the desktop composition each ring remains 594 px across and 594 px high through contact. Only the light and horizontal position change. The radius then changes equally in every direction. Once the outer paths have gone completely dark, the open arcs can take on the precise B0 profile between 0.588 and 0.612. See [the resolved light](frames/desktop-05.png).
 
-## 02 · Four feature states
+[arc-geometry.mjs](arc-geometry.mjs) uses the [B0 centerlines](../b0-centerlines.json). Run `node verify-circles.mjs` from this directory for 501 positions and 360 angles per ring across six nominal layouts. The check also samples both projected arc halves and verifies contact and final alignment. Check the implemented site's transforms and screen pixels separately.
 
-[![The same two groups of 24 curves forming width, bands, inspection and comparison](features.png)](features.png)
+## 02 · Give the product the space
 
-The drawing lives below the Features heading on wide screens. The sheet labels the four targets for comparison. Show only one changing drawing at a time. The subdued cyan profiles are designed for a dark background.
+[![Create width and Shape each band, each expanded with a real factory preset and four selected settings](features.png)](features.png)
 
-| Feature | Geometry | Layout |
+The Features section uses the full text grid. A thin rule, a number, a title, one sentence and a plus identify each row. All four rows open independently. The first two include selected settings from the Anamorph factory presets “Mono To Stereo” and “Wide Master”. The last two cover monitoring and comparison. The film and stills abbreviate the prose for layout. Preserve the full product information, including nested Settings, when implementing.
+
+| Index | Interaction | Open content |
 | --- | --- | --- |
-| Create width. | [01 · Spread](features/01-create-width.svg) | [Rest](frames/desktop-12.png) |
-| Shape each band. | [02 · Four groups per side](features/02-shape-each-band.svg) | [Focus](frames/desktop-13.png) · [Expanded](frames/desktop-14.png) |
-| Inspect the signal. | [03 · Focused contours](features/03-inspect-the-signal.svg) | [Inspection](frames/desktop-15.png) |
-| Compare by ear. | [04 · Two paired sets](features/04-compare-by-ear.svg) | [Comparison](frames/desktop-16.png) |
+| [All closed](frames/desktop-12.png) | [Create width](frames/desktop-13.png) | [Mono To Stereo](frames/desktop-14.png) |
+| [All closed](frames/desktop-12.png) | [Shape each band](frames/desktop-15.png) | [Wide Master](frames/desktop-16.png) |
 
-The four files have the same 296 × 264 canvas and matching path identifiers. Each curve has a narrow core and a wider faint stroke. Keep the column alignment fixed when changing shapes. The diagrams are decorative and contain no live data.
+## 03 · Review the timing
 
-## 03 · Motion and still frames
+[The film](motion.mp4) is 1440 × 900 at 60 fps. It demonstrates one possible scrolling speed. Inspect the approach in reverse too.
 
-[The 24-second film](motion.mp4) starts at Stereo and plays at 60 fps in 1440 × 900. It models a sample scroll followed by focus and disclosure interactions. It does not prescribe playback speed. Scrub around 4.25 seconds to inspect contact. Review the new feature states from 17 seconds onward.
-
-| Film time | Check |
+| Film time | What to watch |
 | --- | --- |
 | 0–4.25 s | [Stereo](frames/desktop-01.png) → [narrow lens](frames/desktop-02.png) → [contact](frames/desktop-03.png) |
-| 4.25–7.85 s | [Slit opening](frames/desktop-04.png) → [unframed B0](frames/desktop-05.png) |
-| 7.85–12.9 s | [Emerging enclosure](frames/desktop-06.png) → [shrinking icon](frames/desktop-07.png) → [name clearing the icon](frames/desktop-08.png) |
-| 12.9–15 s | [Available downloads](frames/desktop-09.png) and [Windows hover](frames/desktop-10.png) |
-| 15–17 s | Release to normal flow and reveal the closing Mono horizon |
-| 17–24 s | Spread, four bands, expanded disclosure, inspection, comparison and return to rest |
+| 4.25–6.45 s | [Opening](frames/desktop-04.png), uniformly growing parent circles and a glint tied to the slit |
+| 6.45–7.88 s | Fine adjustment of the isolated arcs, exact centerlines at 7.05 s and [unframed B0](frames/desktop-05.png) |
+| 7.88–13.14 s | [Enclosure](frames/desktop-06.png) → [shrinking icon](frames/desktop-07.png) → [name](frames/desktop-08.png) |
+| 13.14–15 s | [Available downloads](frames/desktop-09.png) and [Windows hover](frames/desktop-10.png) |
+| 15–17 s | Release to normal flow and the closing Mono horizon |
+| 17–20.4 s | Open the first row, read the preset and close it |
+| 20.4–24 s | Open the second row, read the band values and return to rest |
 
-The film shows an illustrative release with enabled links. Use [desktop-11](frames/desktop-11.png) when the three URLs are unavailable. No installer URLs or approval to ship software are supplied. The film shortens one disclosure for illustration. Retain the verified product detail in the site. The studies use system typography. Fit the actual copy with the site's locally bundled Geist.
+Use [the unavailable state](frames/desktop-11.png) until approved installer URLs exist. The film illustrates enabled links. It supplies no release authorization or URLs. The studies use system typography. Fit the actual layout with the site's locally bundled Geist.
 
-The phone studies use a 390 × 844 viewport at 2×. See [the mark](frames/phone-01.png), [active downloads](frames/phone-02.png), [unavailable downloads](frames/phone-03.png) and [the compact index](frames/phone-04.png).
+The phone studies show a 390 × 844 viewport at 2×. See [the mark](frames/phone-01.png), [active downloads](frames/phone-02.png), [unavailable downloads](frames/phone-03.png) and [the compact index](frames/phone-04.png). Stack expanded content below its summary. Use the interactive study to review the two examples on a narrow screen.
 
 ## 04 · Source and integrity
 
-Use the original [SVG](b0/anamorph.svg) to inspect the optical structure and [rounded PNG](b0/anamorph-rounded-1024.png) for the final appearance. Keep the transparent margin. Both originate from the [pinned master artwork](https://github.com/skyRolly/icon-vector-reconstruction/tree/35cf982f9d2e33bde5c4a1bf84b17205ce1e6b80/assets/anamorph/master). If a study disagrees with the master, the master governs.
+Inspect the [SVG](b0/anamorph.svg) for optical structure and the [rounded PNG](b0/anamorph-rounded-1024.png) for final appearance. Preserve the transparent margin. Both come from the [pinned master artwork](https://github.com/skyRolly/icon-vector-reconstruction/tree/35cf982f9d2e33bde5c4a1bf84b17205ce1e6b80/assets/anamorph/master). The master governs where the studies differ.
 
-From this directory run `shasum -a 256 -c SHA256SUMS` to check all 30 visual files and the geometric sampler. Keep review media, code samples and editable sources outside the published build.
+Run `shasum -a 256 -c SHA256SUMS` here to verify the 29 media, study and artwork files.

@@ -4,7 +4,7 @@ Work in the existing `skyRolly/anamorph-web` repository. Implement, run, inspect
 
 ## Creative direction
 
-Give the circle-to-arc transition and the illustration under Features the closest scrutiny. [Study the transition](transition.png) in both directions, inspect [all four contour states](features.png), then read the complete specification. Deliver the whole page, including the icon reveal and downloads.
+Two requirements govern this revision. Keep both rings perfectly circular until only open arcs remain. Remove decorative imagery from Features and give the space to the actual product. Open [the interactive study](roundness.html) locally, check “Show full circles”, scrub past contact and back, and open the first two Features rows. Then compare [the transition](transition.png) and [the preset layouts](features.png). Implement the complete page, including the icon reveal and downloads. The review slider and guides belong only in the study.
 
 The scroll should make the visitor realize that the entire opening has been the inside of the Anamorph icon. The two circles supply the light. Their crossing narrows, the rims touch, a slit of light forms between them, and the exact icon enclosure becomes visible around that same light. Only then does the name appear. At the bottom, the edge of the first Mono horizon returns beneath the technical information.
 
@@ -31,63 +31,64 @@ Keep this reference directory intact. Copy only the required approved artwork or
 
 Use English throughout source, filenames, comments, documentation, commit subjects and public copy. Choose descriptive filenames without language tags. Omit assistant branding, attribution banners, automated signatures and generated-by trailers from new text.
 
-## 1. Carry the circles into the arcs without a kink
+## 1. Keep both rings circular
 
-Start by reviewing [the twelve transition frames](transition.png) and [the geometric reference](arc-geometry.mjs). Inspect `src/geometry.ts`, `src/light.ts`, `src/bloom.ts`, `src/stills.ts` and `reference/b0-centerlines.json`. The master centerlines already include the B0 artwork transform. Never apply the inner `translate(57.473 48.5) scale(0.9)` again.
+A closed horizon must still look round when the user stops on any frame. The outgoing study bent a section of each ring toward the final icon before the far side disappeared. At p = 0.435 in the 1440 × 900 study, the left outline was about 11.55 px wider than it was tall. Smooth tangents can hide that error in a path test. Replace the underlying construction.
 
-The highest priority is the moving silhouette. The former interpolation attached the 90° poles of a semicircle to tips with much shallower slopes while also translating the circle centers. Its upper-left endpoint ran outward and then came back by about 36 CSS px at 1440 × 900. A visible return could form a shoulder before it disappeared. Increasing the blur or stretching that timeline would preserve the recoil.
+### One center and one radius per ring
 
-### Match points that share a tangent
+Port [arc-geometry.mjs](arc-geometry.mjs) to the actual renderer and exercise it with [the transformed master centerlines](../b0-centerlines.json). The JSON already includes the artwork transform. Keep the circular part analytic. Every point, including every fading segment, shares the same radius on both axes. Only the two center x positions change during the approach. Cut the rings with light by changing opacity along the circumference.
 
-The two arcs are portions of the original rings. First make their black-and-white centerlines convincing at every intermediate scroll position with bloom disabled. Then restore the light. Use the same contact construction for both the sharp and diffuse layers.
-
-Use the equations in [arc-geometry.mjs](arc-geometry.mjs) as a test oracle. The module is intentionally simple. Port the geometry into the existing typed renderer and cache samples at layout time. Keep the reference files outside the production bundle.
-
-1. Order each B0 half-cubic from top to bottom. For a sample at parameter t, map the final point B into CSS pixels using the existing single square transform. Compute the normalized derivative T of that cubic.
-2. Let sign be +1 for the left ring and −1 for the right. The corresponding outward unit normal on the original circle is n = sign × (T.y, −T.x). Its starting sample A equals the Stereo ring center plus its radius times n. At the Stereo hold, this describes an exact circular sector. The four tip angles are about 63.4°, 68.5°, 63.3° and 63.3° measured from the facing waist.
-3. Interpolate P(t) = (1 − u) A(t) + u B(t). The two sample tangents are parallel by construction. Use the same u for center displacement, growth and curve fitting. Avoid composing this with the old independent offset, radius and fit tweens. Render a joined stroke or continuous ribbon with subpixel sampling. Never animate the SVG path string of a complete semicircle directly into an open arc.
-4. Generate both outside returns from the same live endpoints. Continue the normal around the rest of each original circle. Give each return a center that eases from its tangent-matched tip center to the common rear center. See `returnPoint` for the anchored construction. Keep position and tangent continuous at each tip. Fade the light from the rear pole toward the shoulders, using angular distance and a soft feather. As the crown recedes into darkness, the surviving arc is already moving outward. Avoid shortening the path with an abruptly exposed round cap.
-5. In the sampler, `pose(p, master, layout)` takes the JSON object in [b0-centerlines.json](../b0-centerlines.json) and the measured layout. Use `facing(side, half, t)`, `returnPoint(side, half, t)` and `visibility(side, half, angle)`. On both sides half 0 goes from upper tip to waist and half 1 goes from waist to lower tip. The two returns are ordered tip to rear pole. Match brightness and width on both ends of every join.
-
-### Slow the closing lens at contact
-
-Compute the Stereo overlap D and final B0 separation G in the same CSS coordinate space. Use positive values. At 1440 × 900 these are 374 px and about 56.22 px. Use actual dimensions for every new layout. Let c = D / (D + G), the interpolation weight at zero signed waist gap.
+Use CSS pixels before rounding. The default Stereo pose has center (720, 428), radius R0 = 297, and half the center separation is 110. Its ending plane is 806 px square, centered at (720, 374). On another viewport take the actual Stereo center, radius, final plane and final center from layout. Preserve 110/297 for the ratio of half-separation to radius, or measure that ratio at the preserved Stereo pose and carry it through without a jump. In this notation sign is +1 on the left circle and −1 on the right. Angle zero faces inward on both sides.
 
 ```text
-x = clamp((p - 0.350) / 0.150, 0, 1)
-y = clamp((p - 0.500) / 0.088, 0, 1)
-
-Approach     u = c * (1 - (1 - x*x)^2)
-Separation   u = c + (1 - c) * y*y * (3 - 2*y)
-Signed gap   g = -D + (D + G) * u
+s       = plane / 1024
+a       = clamp((p - 0.350) / 0.150, 0, 1)
+open    = smoothstep(0.500, 0.588, p)
+gap     = p < 0.500 ? -2 * R0 * (1 - 110/297) * (1 - a*a)^2
+                    : 71.4231 * s * open
+R       = lerp(R0, 482 * s, open)
+midX    = stageCenterX + 0.07245 * s * open
+cy      = lerp(stereoCenterY, finalCenterY, open)
+cx      = midX - sign * (R + gap/2)
+point   = (cx + sign * R * cos(theta), cy + R * sin(theta))
 ```
 
-Use the first expression for u before p = 0.500 and the second afterwards. Both have zero first derivative at contact. This slows the last drain of width where the two intersection points otherwise race together. There is no dwell, snap, or extra scroll delay at the touch. The shoulders and light continue evolving. Account for the different waist heights if refining the tiny optical contact region at a common y. Keep the final B0 asymmetry.
+- **0.350–0.500.** Move two complete circles apart. Hold their size and height. At 1440 × 900 both have diameter 594 px throughout this interval. The centers move from x = 610 and 830 to x = 423 and 1017. At contact their inward rims share (720, 428). The signed gap eases to zero with zero velocity, allowing the shrinking intersection to close gently. Avoid an extra hold at contact.
+- **From about 0.399.** Reduce light on the far sides first. Follow the polar mask in `ring.light(theta)` for each half. Keep one continuous tangent through the taper. The mask changes energy only. At contact the outer returns are fully dark. Include the most oblique visible parts of each shoulder in review. A rectangular wipe, sudden clipped end or abrupt switch to a short path will break the effect.
+- **0.500–0.588.** The two exposed sectors separate as the radius changes uniformly and the common center rises. Retain the analytical circle through this whole interval, including the tips. The visible span of an open sector can be taller than it is wide. Test its parent circle and the radial position of every visible point.
+- **0.588–0.612.** Only now may the isolated open sectors settle onto the exact, slightly asymmetric B0 centerlines. Each final point B on a master cubic corresponds to a polar direction from V = (−5.6391, 512) on the left or V = (1029.784, 512) on the right. With u = normalize(B − V), draw C + u × (R + finish × s × (length(B − V) − 482)), where C is the current circle center. Use quintic smootherstep for finish. See `ring.facing(half, t)` for the exact mapping. Its projected arc and the analytical arc coincide before the correction. Keep all returns dark and maintain the taper during this step. At 0.612 the result is the exact approved cubic under a single square transform.
+- **0.612 onward.** Only optical detail and the enclosing square remain to resolve. Follow the registered handoff below.
+
+Use a native circular arc, a radial distance field or a sufficiently accurate angular sampler. Do not interpolate a closed circle with an icon outline, stretch a ring, tween its control handles, give it separate x/y radii, or simulate the disappearance with two unrelated images. The incoming Stereo circle and the first moving frame must coincide. Do not infer a radius from the bounding box of a partially lit path.
+
+### Preserve roundness on the actual screen
+
+Carry one uniform scene scale through the canvas, SVG, CSS layout and every parent. Size the drawing buffer for the content box and pixel budget. Compensate each backing-store dimension for pixel rounding so the composite mapping to CSS pixels has equal x and y scale. Clear the transform before resetting it. Avoid `preserveAspectRatio="none"`, CSS stretching, independent width/height fits, and a non-square capture squeezed into a new viewport. Fit the whole composition uniformly on portrait screens. Preserve a safe margin for the bright tips at all sizes. A dim return may fade beyond the crop on a narrow screen. Never squash a ring to fit.
 
 ### Form light only where the rims meet
 
-The current `bridge()` translates seven fixed radial pools to the finished flare position and multiplies their brightness together. On a 1280 × 720 desktop, this puts the source roughly 14 CSS px to the right of the contact before a gap has opened. The fixed-width strokes and additive overlap also wash out the two rims. Replace that behavior with a light source driven by the live geometry.
+The original `bridge()` translates seven fixed radial pools to the finished flare position and multiplies their brightness together. On a 1280 × 720 desktop, this puts the source roughly 14 CSS px to the right of the contact before a gap has opened. The fixed-width strokes and additive overlap also wash out the two rims. Replace that behavior with a light source driven by the live geometry.
 
 1. **Approach.** Let the dim outer returns continue moving and recede. Concentrate light along the two approaching inner edges. As the two crossings converge, a narrow vertical region of cool light can develop inside the lens. No isolated point is visible in the open center of a wide lens.
 2. **Touch.** The first concentrated light belongs at the live contact. The joined rims brighten gently without a white flash, a separate star, or an exposure jump. Use signed waist distance in CSS pixels. Time alone is unreliable across aspect ratios.
 3. **Opening.** As the slit opens, broaden the low-energy cyan haze first, then grow a fine horizontal streak outwards from the opening. Build a smaller bright core, a much fainter second line and a slight reflection on the inside of each rim. Delay the rightward optical bias until there is room for it. Vary lengths, widths, positions and exposures independently. Subdue the vertical ray. Keep two readable edges through the brightest part.
 4. **Resolve.** The final light is a small near-neutral glint within an asymmetric cyan field. Compare its actual rendered crest, shoulder, falloff and faint rays against the supplied PNG at matching scale. The master has a main streak near y=510.15 and a weaker offset component near y=516.56 in 1024 units. Do not center both on the same line or turn the source into a white diamond.
 
-A good starting model for the moving source follows. Use the live inner waists, refining the contact at a common y if necessary. Calculate the values in the same space and before pixel rounding.
+A good starting model for the moving source follows. Use the shared horizontal axis while the circles are moving. Keep this anchor during the last cubic correction. Calculate the values in the same space and before pixel rounding.
 
 ```text
-L, R  = current left and right waist points
-m     = (L + R) / 2
-s     = currentPlane / 1024
-g     = R.x - L.x
+m     = (midX, cy) on the shared circle axis
+s     = unframedPlane / 1024
+g     = signed gap from the geometry above
 open  = clamp(g / max(71.4231 * s, epsilon), 0, 1)
 bias  = open * smoothstep(0, 0.35, open)
-light = m + s * bias * (22.35555, -3.95505)
+light = m + s * bias * (22.35555, -0.603)
 ```
 
 This keeps the source on the live midpoint at contact and lands on B0's design anchor (534.428, 511.397) at full separation. The anchor describes the flare group. Let the actual highlight come from its layered structure. Derive pre-contact light separately from proximity. The same scroll position must reproduce the same pixels in either direction.
 
-**Rim detail.** Match the SVG's haze, cyan mantle, variable-width bright ribbon, fine inner edge, tip masks and lens-facing band. A practical implementation samples each cubic, uses its normals to build a tapered ribbon, and keys thickness and opacity to distance along that arc. Use a consistent coordinate for the sharp and diffuse passes. Preserve the dim outer shoulder. Keep narrow highlights at display resolution. Reserve the current quarter-resolution buffer for broad bloom only. Prevent hot additive clipping at overlap. Unify the optical scaling as the geometry resolves so the old radius-based and plane-based scales cannot drift apart.
+**Rim detail.** Match the SVG's haze, cyan mantle, variable-width bright ribbon, fine inner edge, tip masks and lens-facing band. Build the ribbon around the circular centerline using radial normals, then use the corrected normals as the final B0 profile settles. Taper on both sides of the centerline so thickness cannot displace the optical crest. Use a consistent coordinate for the sharp and diffuse passes. Preserve the dim outer shoulder. Keep narrow highlights at display resolution. Reserve the current quarter-resolution buffer for broad bloom only. Prevent hot additive clipping at overlap. Unify the optical scaling as the geometry resolves so the old radius-based and plane-based scales cannot drift apart.
 
 **Lock the image.** Prepare a registered optical layer once from the master, or use the verified PNG with a soft inner mask that completely excludes the perimeter. Before the enclosure is visible, match the surrounding dark field and feather only the background beyond all visible tips. No rounded ghost or square patch may be visible. Transfer from moving optics to the exact source only as their paths and brightness coincide. Start the transfer only when the live paths are registered with the B0 master to within 0.5 CSS px. Draw a full background plus the correctly masked optical artwork into a single layer, then blend it once over the current frame with a smooth weight. Dimming one layer while also fading another over a dark background can cause an exposure dip. No doubled cores, jump in thickness or photographic dissolve between different poses. Use one square transform for all subsequent movement. At rest use the unaltered approved PNG, with no second synthetic glow painted over its center.
 
@@ -98,10 +99,11 @@ Keep native continuous scrolling, a sticky stage and a pure mapping from scroll 
 | p | Direction |
 | --- | --- |
 | 0–0.35 | Preserve the existing Mono opening, separation and readable Stereo pause. Map through the old 0.475 pose. |
-| 0.35–0.50 | Release the Stereo sentence before the lens becomes narrow. Move the facing sectors by matched tangents. Let the complete outer rims recede from the far side toward the tips. At 0.50 the two waists meet. |
-| 0.50–0.588 | Open a narrow slit. The pale horizontal filament and B0 offset gradually form. The last faint returns disappear. Introduce “Shape the space between.” below the arcs near 0.562. |
-| 0.588–0.624 | Hold the exact registered geometry while resolving fine optical detail. Keep the field borderless and avoid a brightness dip. |
-| 0.624–0.655 | Give the large unframed B0 a readable pause. Its tips, waist and flare must already match the icon. |
+| 0.35–0.50 | Release the Stereo sentence. Separate the centers at fixed radius and height. Fade the outer returns by angle. The inner edges touch once at 0.50. |
+| 0.50–0.588 | Open the slit, grow the two parent circles uniformly, lift the arcs and form the filament. Introduce “Shape the space between.” below the arcs near 0.562. |
+| 0.588–0.612 | Settle only the open edges onto B0. Check both tips and the glint. |
+| 0.612–0.642 | Blend the registered optical detail at the same scale and location. The field stays borderless. |
+| 0.642–0.655 | Hold the large unframed B0 briefly. Its tips, waist and flare already match the icon. |
 | 0.65–0.76 | Release the caption and old headline. Ease the square into unobstructed space. A faint illuminated lip emerges on the upper-left curve. The rest of the contour and dark body quietly resolve around the existing mark. |
 | 0.735–0.91 | Reduce the complete square uniformly, moving toward the measured final icon slot. Ease in log scale with a soft landing and no bounce. Keep the center glint attached throughout. |
 | 0.855–0.98 | Once the icon clears the text, reveal the name, then the motto, then the three actions. Small vertical offsets of 8–14 px settle to zero. Gate visibility by measured clearance as well as progress. |
@@ -134,33 +136,38 @@ On a 390 × 844 phone start with a 134 px icon near y=209, a 56–58 px name, a 
 
 Keep the four useful native disclosures with their full product information, nested Settings, and Expand all / Collapse all. Preserve the exact headings “Create width.”, “Shape each band.”, “Inspect the signal.” and “Compare by ear.” Retain the distinction between generating Side with an algorithm and Amount, and scaling existing Side with Width. Put this distinction in the first disclosure. Keep the plug-in's real vectorscope and metering description in the third.
 
-On wide screens, compose a shared grid roughly 1168 px wide at 1440. A generous left column holds a light “Features” heading and one small optical illustration. The right side has four 88–96 px summary rows with aligned quiet numerals, titles, captions and precise plus/minus marks. Keep the open text in a readable measure. Use thin rules and space. Align the formats heading below the left column and three platform columns below the right. Keep the Linux note with Linux. No enclosing containers around every row.
+### Use the width for the product
 
-### A single drawing with four states
+Remove the illustration column, its reserved space, the four contour studies and every piece of decorative motion tied to a feature row. No replacement artwork. Do not add abstract waves, ribbons, orbit lines, particles, animated scopes, synthetic meters, a drawing of the plug-in, mock controls or AI-generated imagery. The closing Mono horizon belongs below the format information, well away from these rows.
 
-Replace the infinity-shaped wave and floating dashes completely. Use [the four states](features.png) and the editable SVGs below. The default is a pair of translucent volumes built from the B0 arcs. The strongest light is on two inward-facing edges. Fine contours open away from the center and fade toward the ends. There is a thread of light across the waist, quiet enough for the feature titles to remain primary.
+Study [the closed index](frames/desktop-12.png), [the first open row](frames/desktop-14.png) and [the second open row](frames/desktop-16.png). Give the heading, summaries, explanations and parameter values a common typographic grid. The closed view should be as quiet as the index of an instrument manual.
 
-| Active row | Reference | What changes |
-| --- | --- | --- |
-| 01 · Create width. | [Spread](features/01-create-width.svg) | One pair of inward rims opens into two fine fans. Use this as the resting pose. |
-| 02 · Shape each band. | [Bands](features/02-shape-each-band.svg) | The 24 lines on each side gather into four bundles of six, with distinct separation and curvature. |
-| 03 · Inspect the signal. | [Inspection](features/03-inspect-the-signal.svg) | The curves turn around the central axis and become a focused field with a thin horizontal line. No grid, data trace or labels. |
-| 04 · Compare by ear. | [Comparison](features/04-compare-by-ear.svg) | The lines collect into two related sets of 12 per side, aligned at the same height and balanced in brightness. |
+- At 1440 px, use a centered 1168 px column with outer edges near x = 136 and 1304. Set “Features” at about 64 px in light Geist with restrained tracking. Align “Expand all” at the right. Start the first rule near y = 177 relative to the section in the study.
+- Use four full-width native summaries. Begin with 86 px minimum height. Align the index at x = 136, title at 226, one-sentence summary at 705 and the small plus at 1293. Try 13, 29 and 18 px respectively for the number, title and summary. Use cool gray text against the blue-black page. A hairline separates the rows. Leave the background continuous.
+- Pair the four headings in order with “Turn a single source into stereo.”, “Keep the lows centered. Open the highs.”, “See the image. Listen to its parts.” and “Match loudness before you decide.” Keep the copy scannable. Avoid duplicated sentences inside an expanded row.
+- When a row opens, align its explanation with the title. For rows 01 and 02, align the small label “Factory preset” and the real preset name under the summary. Put a semantic description list of selected settings to their right, starting near x = 966. Right-align the values at the end of the grid, use tabular figures, and separate pairs with fine rules about 40 px apart. No container, shadows, glowing numbers or clickable treatment. The reference uses about 214 px of additional height with abbreviated copy. Let the actual content determine the height.
+- Rows 03 and 04 use concise product text. Let the existing monitoring, audition, A/B and level matching details fill the available measure naturally. Keep nested Settings accessible. Never reserve space for a missing example or invent a meter reading.
+- At narrower widths, put the summary below its title and stack the example after the explanation. Keep the number and plus aligned, a minimum 44 px activation area, comfortable line lengths, and values paired with their labels. On phones let the preset name and settings use the full text column. No offscreen details, horizontal scrolling or hover dependency.
 
-Each file uses a transparent 296 × 264 viewBox. At the desktop reference size, center the drawing close to (260, 342) under the left heading. Leave the same deep ground behind it. No tile, glass container, captions or surrounding ring. The four captions in the study sheet identify the examples only. On phones omit the decorative drawing, as in [phone-04](frames/phone-04.png).
+### Two real examples
 
-All four states share **48 logical curves** keyed L00…L23 and R00…R23. Each has one broad, dim SVG path with `data-rib` and an identical fine path with `data-core`. Each path has one move and two cubic segments. Read and validate those assets at build time or precompute a compact typed table. Render a single inline drawing or a tiny high-density canvas. Preserve the vertical gradient, line weights, glint, taper and relative brightness. The original SVG files remain in the reference directory. Avoid four overlapping SVG images.
+Use [these exact layouts and settings](features.png). They are selected values from the factory definitions in `skyRolly/Anamorph`, `src/PresetManager.cpp` (file blob `7caad09ca22d7f367c633c11d45485ab6826abf5`), with the algorithm label resolved from the product parameter list. Keep the following text and units. Present them only as examples. Avoid implying default values, live readings or a complete preset editor. All necessary values are included here.
 
-- Interpolate corresponding control points, opacity, stroke color and width, plus the center filament length. Target a quiet 320–380 ms ease. On rapid changes start from the current interpolated values. Going directly from 01 to 04 must skip the intervening states. No jumps, crossfades between unrelated shapes, periodic pulse or continuous animation.
-- Keyboard focus on a summary takes priority, followed by intentional fine-pointer hover, then the most recently opened row still expanded, then 01. When the user switches to the pointer, an old mouse-click focus must not lock the diagram. Use focus-visible or modality-aware handling. Keep hover transient, preserve the selection on touch and retain independent open states. When using Expand all, keep the current pose stable. Collapse all returns to 01 when focus leaves the rows.
-- Keep the graphic decorative and hidden from assistive technology. No new control or tab stop. Reduced motion shows the correct static state immediately. Use the resting state or omit the art if enhancement fails. The reading and interaction order must remain identical.
+| 01 · Mono To Stereo | Value | 02 · Wide Master | Value |
+| --- | ---: | --- | ---: |
+| Algorithm | Velvet Noise | Global Width | 112% |
+| Amount | 80% | Low band | 90% |
+| Density | 60% | High band | 125% |
+| Width | 115% | Mono Maker | 90 Hz |
+
+In the first example explain how Amount generates Side from Mid through the selected algorithm. Width scales the Side already present. With no Side, turning Width up alone does nothing. In the second explain how Advanced can split the signal into up to four bands, how Band Solo helps audition one range, and how Mono Maker centers the low end below its cutoff. Keep the examples next to the concepts they clarify. The reference page shortens the prose. Preserve the existing verified detail.
 
 ### Layout and interaction
 
 Give the footer a deliberate ending. Let a single enormous, barely lit curve rise from the lower edge, echoing the first Mono circle. At 1440 × 900 its crown may sit about 105 px above the bottom. Let it fall below the viewport near both sides. Place “RollyTech” and “Back to top” in the dark clear space on opposite sides, with only verified links if any. Keep the light away from text. Fade the crest in once as it enters view or derive its exposure from visible position. No perpetual motion.
 
 - For enabled actions, move the upper-edge glint a short distance, increase rim contrast and lower the arrow about 2 px over 160–220 ms. On press compress to about 0.985 for 90 ms and release smoothly. Give focus a distinct visible outline. Use hover effects only on hover-capable pointers. Touch must respond on first tap.
-- On a summary, light a small segment of its rule, resolve plus to minus and animate measured content height and opacity over 220–300 ms. Reverse or cancel cleanly on rapid input, remeasure after wrapping and restore intrinsic height. Keep keyboard semantics, multiple open items, nested Settings and bulk controls reliable. Avoid layout jumps and trapped focus.
+- On a summary, light the first 43 px of its rule on hover, focus or open, resolve plus to minus and animate measured content height and opacity over 220–300 ms. Reverse or cancel cleanly on rapid input, remeasure after wrapping and restore intrinsic height. Keep keyboard semantics, multiple open items, nested Settings and bulk controls reliable. Avoid layout jumps and trapped focus.
 - Let the Features and Back to top arrows move 2–3 px on hover/focus. Preserve native hash navigation, history and keyboard focus. Respect reduced motion for every interaction and programmatic scroll.
 
 ## 5. Migrate the existing implementation completely
@@ -172,11 +179,15 @@ Give the footer a deliberate ending. Let a single enormous, barely lit curve ris
 
 ## 6. Prove the result and deliver it
 
-Complete these checks before pushing any implementation. Keep the geometric reference and the four SVGs available for reproducible comparisons.
+Run the following checks against the implementation itself. The standalone study is a reference for discussion and a way to reproduce the intended geometry. Passing its tests alone cannot validate the site.
 
-- At each test layout, sample at least 240 progress values from 0.35 to 0.624 in both directions. Track each fixed facing sample's outward coordinate relative to its ring side. A stationary frame is valid. A material point moving back toward the center by more than 0.25 CSS px fails. Check all four visible tip joins for gaps below 0.25 CSS px and tangent error below 1°. Check that the signed gap crosses zero only once, near 0.50, and the final silhouette agrees with the original centerlines. Test the sampled shapes and rendered pixels, including the outer returns. Do not rely solely on the waist positions.
-- Compare the central crop at p = 0.488, 0.500, 0.521, 0.551, 0.588, 0.606 and 0.624. A glint floating before contact, a lens that pinches abruptly, a dark intermediate exposure or two offset cores fails. Inspect normal-speed playback and a slow reverse scrub.
-- Exercise every direct Features transition, including 01 → 04, 04 → 02 and interruption halfway through a move. Confirm 48 matched curves in each state, no detached strokes, input priority, keyboard behavior, static reduced-motion states and zero idle repainting.
+### Geometry and browser checks
+
+1. From this folder, run `node verify-circles.mjs`. Add equivalent tests to the project against its real pose and draw paths. For each test viewport, sample at least 501 positions from 0.350 to 0.588 in both directions, with 360 angles per ring and samples along both facing halves. Explicitly probe the boundaries and p = 0.410, 0.435, 0.455, 0.471, 0.488 and 0.500. Until contact, assert constant radius and y. Through 0.588, require |distance(point, center) − radius| and |horizontal diameter − vertical diameter| below 0.01 CSS px for the analytical geometry. Require a single zero of the signed gap at 0.500, monotone separation, no illuminated returns at contact and exact agreement with the B0 centerlines at 0.612.
+2. Inspect the complete rendering chain at 1× and 2× device scales. Project the actual paths through all transforms to CSS pixels. Check equal axis scale and orthogonality. In a test-only pass draw the full undimmed parent circles through the same rendering chain, inspect the composited screenshots, and compare measured horizontal and vertical diameters to within 1 CSS px. Confirm the test catches a deliberate 2% stretch, then remove that stretch. Never ship the test overlay.
+3. Check ordinary screenshots with all fades and light enabled. Sample the bright ridge along predicted normals away from intersections and near-black tails. Require at least 95% of these samples to be within 1.5 CSS px of the reference at matching scale and inspect outliers. Overlay the predicted circles on 0.435 and 0.455 captures for review. Reject a systematic oval, a flat shoulder, a kink, doubled arc or sudden cutoff even if a mean error is low. A bounding box measured from a glow or an incomplete arc cannot certify roundness.
+4. Inspect the central crop at p = 0.488, 0.500, 0.521, 0.551, 0.588, 0.606, 0.612 and 0.642. A glint floating before contact, abrupt pinch, dark intermediate exposure or two offset cores fails. Watch normal speed, slow reverse and interrupted scrubbing. Compare frames on either side of the point where the last exterior light disappears and the instant the master takes over.
+5. Check the closed Features index, each disclosure alone, several open, nested Settings, expand/collapse all, keyboard focus, touch, resize, text enlargement and interrupted transitions. Verify the two names and eight settings above, units included, in build-time HTML and in the no-JS view. Ensure no residual illustration column, decorative drawing or idle repaint remains in Features.
 
 ### Delivery checklist
 
@@ -187,4 +198,4 @@ Complete these checks before pushing any implementation. Keep the geometric refe
 5. Commit only relevant implementation, documentation, tests and approved runtime assets. Keep QA captures, the reference directory, archives and studies out of the published site. Push the new non-main branch to the intended repository for the existing shared GitHub Pages preview. That push can update the single public preview for all branches. Do not merge, push to main, force-push, delete branches, create a release, publish installers, change Pages settings or touch any custom domain, CNAME, DNS or production hosting.
 6. Follow the matching Actions run. Verify the served commit, hashes, live navigation, artwork and controls on the public site. Give me clickable verified links to the root, `#download`, `#features` and the workflow run, with the branch and commit. If a newer push supersedes it, say which commit is live. If a push, deployment or check is blocked, state the precise blocker and provide the locally verified result and a patch. Never claim a live result from a local build.
 
-Finish with a concise before/after comparison of the central light, desktop and phone captures of the final composition and lower page, test results, and any platform URLs still awaiting approval.
+Finish with the measured roundness errors and two overlay captures, a concise before/after comparison of the central light, desktop and phone captures of the final composition and lower page, test results, and any platform URLs still awaiting approval.
