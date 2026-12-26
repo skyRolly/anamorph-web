@@ -512,19 +512,51 @@ footer > div { flex-wrap: wrap; gap: 1.5rem }
   .formats p { margin-top: 1rem }
   footer { padding-top: 0.75rem }
 }
-@media (max-height: 32rem) and (min-width: 31rem) {
-  .study { padding-top: 0.25rem }
-  .study-inner { container-type: inline-size }
-  @container (width >= 28rem) {
-    .controls {
-      grid-template-columns: auto 1fr auto;
-      gap: 1.5rem;
-      margin-top: 0.5rem;
-    }
-    .control-label { gap: 1rem }
-    .track { grid-area: auto }
-    .controls :is(input, button) { scroll-margin-block-start: calc(40svh + 101px) }
+
+/* In the unpinned story, keep the field copy beside the plot so the
+   #study jump can show the trace and its controls in one viewport. */
+@media (orientation: landscape) and (max-height: 35rem) {
+  /* Reserve the 44px input, spacing, title and tick labels below the anchor. */
+  main { --study-offset: clamp(120px, 100svh - 64px - 2rem - env(safe-area-inset-bottom), 68svh) }
+  .opening:not(.motion) .field {
+    grid-template-columns: auto minmax(0, max-content);
+    justify-content: center;
+    gap: min(2svh, 0.5rem) min(5vw, 3rem);
+    padding-bottom: 2svh;
   }
+  .opening:not(.motion) .plot {
+    grid-row: span 2;
+    align-self: end;
+    /* Leave headroom inside the canvas for the Mid label. */
+    width: min(40vw, var(--study-offset) - 12svh);
+    height: calc(var(--study-offset) - 8svh);
+    margin-bottom: 0;
+  }
+  .opening:not(.motion) .field .conclusion { align-self: end }
+  .opening:not(.motion) .axes { align-self: start }
+  .opening:not(.motion) + .study {
+    scroll-margin-block-start: var(--study-offset);
+    padding-top: 4px;
+    container: short-study / inline-size;
+  }
+}
+
+@media (max-height: 32rem) and (min-width: 31rem) {
+  .study { padding-top: 0.25rem; container: short-study / inline-size }
+}
+@container short-study (width < 15rem) {
+  .controls { margin-top: 0 }
+  .track { grid-row: 1 }
+}
+@container short-study (width >= 15rem) {
+  .controls {
+    grid-template-columns: auto 1fr auto;
+    gap: min(24px, 5vw);
+    margin-top: 8px;
+  }
+  .control-label { gap: 16px }
+  .track { grid-area: auto }
+  .controls :is(input, button) { scroll-margin-block-start: calc(40svh + 101px) }
 }
 
 @media (forced-colors: active) {

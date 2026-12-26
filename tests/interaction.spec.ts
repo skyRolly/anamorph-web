@@ -73,7 +73,6 @@ for (const [width, height] of [[1440, 900], [390, 844], [667, 320]]) {
     const original = await measureTrace(page)
     expect(original.top).toBeGreaterThan(0)
     expect(original.bottom).toBeLessThan(height)
-    await capture(page, '07-width-100')
     await expect(slider).toBeFocused()
     await page.keyboard.press('Home')
     await expect(slider).toHaveAttribute('aria-valuetext', /0%, mono/)
@@ -81,7 +80,6 @@ for (const [width, height] of [[1440, 900], [390, 844], [667, 320]]) {
     const line = await measureTrace(page)
     expect(line.span).toBeGreaterThan(0)
     expect(line.span).toBeLessThan(7)
-    await capture(page, '08-width-000')
     await page.keyboard.press('ArrowRight')
     await expect(slider).toHaveValue('1')
     await page.keyboard.press('End')
@@ -91,12 +89,31 @@ for (const [width, height] of [[1440, 900], [390, 844], [667, 320]]) {
     expect(wide.span / original.span).toBeLessThan(2.2)
     expect(Math.abs(wide.top - original.top)).toBeLessThan(6)
     expect(Math.abs(wide.bottom - original.bottom)).toBeLessThan(6)
-    await capture(page, '09-width-200')
     await page.keyboard.press('Tab')
     await expect(reset).toBeFocused()
     await page.keyboard.press('Space')
     await expect(slider).toHaveAttribute('aria-valuetext', /100%, original/)
     expect((await measureTrace(page)).span).toBe(original.span)
+  })
+
+  // Playwright's screenshot styles can return WebKit focus to the fragment.
+  // Capture the direct link separately from the uninterrupted keyboard path.
+  test(`Width from a direct #study link at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await open(page, '#study')
+    const slider = page.getByRole('slider', { name: 'Width' })
+    await expect(slider).toBeInViewport({ ratio: 1 })
+    await expect(slider).toHaveValue('100')
+    await slider.focus()
+    await capture(page, '07-width-100')
+    await slider.press('Home')
+    await expect(slider).toHaveValue('0')
+    await settle(page)
+    await capture(page, '08-width-000')
+    await slider.press('End')
+    await expect(slider).toHaveValue('200')
+    await settle(page)
+    await capture(page, '09-width-200')
   })
 }
 
@@ -147,6 +164,21 @@ test('orientation changes recalculate the canvas without pinning the feature sec
   await page.getByRole('link', { name: 'Back to top' }).click()
   await expect(page.locator('.mono .words')).toHaveCSS('opacity', '1')
   await expect(page.locator('canvas')).toHaveAttribute('height', '390')
+})
+
+test('reduced-motion landscape #study shows the full trace and Width controls together', async ({ page }) => {
+  const height = 320
+  await page.setViewportSize({ width: 667, height })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await open(page, '#study')
+  await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
+  const trace = await measureTrace(page)
+  expect(trace.span).toBeGreaterThan(0)
+  expect(trace.top).toBeGreaterThan(0)
+  expect(trace.bottom).toBeLessThan(height)
+  await expect(page.getByRole('slider', { name: 'Width' })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: 'Reset Width to 100%' })).toBeInViewport({ ratio: 1 })
+  await capture(page, '10-reduced-landscape-study')
 })
 
 test('motion preference switches between a sticky stage and static art with the same study', async ({ page }) => {
