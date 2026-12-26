@@ -99,15 +99,36 @@ jobs:
           since=$(jq -r .created_at <<< "$current")
           newer=$(gh api --paginate -X GET "$runs" -F per_page=100 -f created=">=$since" \
             --jq "if .total_count > 1000 then error(\"Run too old to check safely\") else
-                  .workflow_runs[] | select(.workflow_id == $workflow and .run_number > $GITHUB_RUN_NUMBER) | .id end")
-          for run in $newer; do
-            deployed=$(gh api --paginate "$runs/$run/jobs?filter=all&per_page=100" \
-              --jq '.jobs[] | select(.name == "Deploy to GitHub Pages" and .conclusion == "success") | .id')
-            if [[ -n "$deployed" ]]; then
-              echo "::error::Run $run already deployed a newer preview. Push a new commit to roll back."
-              exit 1
+                  .workflow_runs[] | select(.workflow_id == $workflow and .run_number > $GITHUB_RUN_NUMBER)
+                  | [.id, .head_sha] | @tsv end")
+          declare -A checked=()
+          while read -r run sha; do
+            [[ -n "$run" ]] || continue
+            # A canceled runner can miss the final Pages poll. Inspect all attempts,
+            # including a publication followed by a failed or canceled job.
+            attempts=$(gh api --paginate "$runs/$run/jobs?filter=all&per_page=100" --jq '
+              .jobs[] | select(.name == "Deploy to GitHub Pages" and .conclusion != "skipped")
+              | (first(.steps[]? | select(.name == "Publish the tested artifact")) // {}) as $publish
+              | if .conclusion == "success" or $publish.conclusion == "success" then "published"
+                elif $publish.conclusion == "skipped" or ($publish == {} and .runner_id == 0) then empty
+                else "unconfirmed" end')
+            [[ -n "$attempts" ]] || continue
+
+            # deploy-pages uses the triggering SHA as the Pages build version.
+            # One status cannot disprove an earlier publication of the same SHA.
+            status=ambiguous
+            if [[ "$attempts" == *published* ]]; then
+              status=succeed
+            elif [[ "$attempts" == unconfirmed && "$sha" =~ ^[0-9a-f]{40}$ && -z "${checked[$sha]:-}" ]]; then
+              checked[$sha]=1
+              status=$(gh api "repos/$GITHUB_REPOSITORY/pages/deployments/$sha" --jq '.status') || status=unavailable
+              case "$status" in
+                deployment_failed|deployment_content_failed|deployment_cancelled) continue ;;
+              esac
             fi
-          done
+            echo "::error::Newer run $run has Pages status ${status:-unknown}. Push a new commit to roll back."
+            exit 1
+          done <<< "$newer"
       - name: Publish the tested artifact
         id: publish
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
