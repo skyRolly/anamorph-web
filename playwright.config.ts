@@ -27,6 +27,7 @@ export default defineConfig({
   webServer: {
     command: 'npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
     url,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
+    gracefulShutdown: { signal: 'SIGINT', timeout: 5_000 }, // Let Vite release its preview lock.
   },
 })
