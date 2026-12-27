@@ -272,7 +272,9 @@ test('all ten choices change the real loop in time, including seek, dry A/B, pau
   const bypass = page.locator('.bypass')
   await bypass.click()
   await expect(bypass).toHaveAttribute('aria-pressed', 'true')
-  await expect(bypass).toHaveCSS('background-color', 'rgb(17, 36, 51)')
+  await expect(bypass).toHaveCSS('color', 'rgb(255, 177, 169)')
+  await expect(bypass).toHaveCSS('border-color', 'rgb(195, 108, 100)')
+  await expect(bypass).toHaveCSS('background-color', 'rgb(58, 36, 33)')
   await page.mouse.move(5, 5)
   await expect(bypass).toHaveCSS('color', 'rgb(255, 162, 153)')
   await expect(bypass).toHaveCSS('border-color', 'rgb(173, 94, 87)')
@@ -289,6 +291,25 @@ test('all ten choices change the real loop in time, including seek, dry A/B, pau
   await expect.poll(async () => (await probe()).time).toBeGreaterThan(restarted.when + .05)
   await page.locator('details:has([data-demo=compare]) summary').click()
   await expect.poll(async () => (await probe()).state).toBe('suspended')
+})
+
+test.describe('Touchscreen Bypass', () => {
+  test.use({ hasTouch: true })
+  for (const [width, height] of [[390, 844], [834, 1194]]) {
+    test(`Bypass stays red after a tap and clears on the next tap at ${width} × ${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await reveal(page, 'compare')
+      const bypass = page.locator('.bypass')
+      await bypass.tap()
+      await expect(bypass).toHaveAttribute('aria-pressed', 'true')
+      await expect(bypass).toHaveCSS('color', 'rgb(255, 162, 153)')
+      await expect(bypass).toHaveCSS('border-color', 'rgb(173, 94, 87)')
+      await expect(bypass).toHaveCSS('background-color', 'rgb(46, 28, 26)')
+      await bypass.tap()
+      await expect(bypass).toHaveAttribute('aria-pressed', 'false')
+      await expect(bypass).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    })
+  }
 })
 
 test('live audio drives the spectrum and vectorscope, with a single shared transport', async ({ page }) => {
