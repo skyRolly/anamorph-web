@@ -1064,6 +1064,34 @@ test('data saving keeps the demo on demand and still reuses downloaded audio', a
   expect(requests).toHaveLength(2)
 })
 
+test('changing source while paused queues the playable loop first on a serial decoder', async ({ page }) => {
+  const probe = await listen(page)
+  await reveal(page, 'compare')
+  await page.evaluate(() => {
+    // Once a full decode starts, WebKit can queue every later clip behind it.
+    const gate = new Promise<void>(resolve => Reflect.set(window, 'resumeDecoder', resolve))
+    let busy = false
+    OfflineAudioContext.prototype.decodeAudioData = new Proxy(OfflineAudioContext.prototype.decodeAudioData, {
+      async apply(fn, ctx, args) {
+        if (args[0].byteLength > 1_000_000) busy = true
+        if (busy) await gate
+        return Reflect.apply(fn, ctx, args)
+      },
+    })
+  })
+  const demo = page.locator('[data-demo=compare]')
+  await demo.locator('.source').selectOption('drums')
+  await expect(demo).toHaveAttribute('aria-busy', 'true')
+  expect((await probe()).starts).toHaveLength(0)
+  await demo.locator('.play').click()
+  await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+  expect((await probe()).starts[0].length).toBeLessThan(11)
+  await page.evaluate(() => Reflect.get(window, 'resumeDecoder')())
+  await expect(demo).toHaveAttribute('aria-busy', 'false')
+  expect((await probe()).starts).toHaveLength(1)
+  await demo.locator('.play').click()
+})
+
 test('Play, Bypass and source changes work before the full bank is decoded', async ({ page }) => {
   const probe = await listen(page)
   await page.addInitScript(() => {

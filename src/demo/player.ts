@@ -198,9 +198,11 @@ export class Player {
   sync() {
     this.frozen = false
     const preset = this.render
+    // Queue the short loop first even when paused. A serial decoder would
+    // otherwise put an immediate Play behind the full bank.
+    if (this.loading && this.cue?.preset !== preset) void this.prepareLoop(preset)
     if (!this.playing) this.remember()
     else if (this.buffer) this.play({ buffer: this.buffer, start: loopStart(preset, this.buffer.duration) })
-    else if (this.loading && this.cue?.preset !== preset) void this.prepareLoop(preset)
     else if (this.cue?.loop) this.play(this.cue.loop)
     this.notify()
   }
