@@ -57,6 +57,8 @@ The behavior reference was the Anamorph 0.11.0 editor at commit `a42270f249415c2
 
 The [band model](src/demo/bands.ts) and [gestures](src/demo/editor.ts) follow the native 904 × 144 plot. The editor opens on Wide Master and uses the plug-in’s warped log ruler and 46 px split spacing. The first qualifying width movement grabs the line without a jump. Where a frequency label overlaps the enlarged touch target for ×, the label takes priority.
 
+[Typed entries](https://github.com/skyRolly/Anamorph/blob/84199ea6c66459395cb51a5bf4ad4019e4445fc3/src/gui/SpectrumImager.cpp#L2075-L2117) can place the outer splits at 20 Hz and 20 kHz. Each split reserves 46 px for each neighbor on either side. Crossing another split pushes it along without swapping bands. The edited split takes its constrained value even for a subpixel change. Neighbors move only when the correction exceeds 0.5 px. [Dragging](https://github.com/skyRolly/Anamorph/blob/84199ea6c66459395cb51a5bf4ad4019e4445fc3/src/gui/SpectrumImager.cpp#L709-L743) and scrolling also reserve 46 px at both ends. Resizing keeps the current frequencies, as does confirming the same numeric value.
+
 | Control | Behavior |
 | --- | --- |
 | Empty band area | Click or tap to insert a split, then drag in the same gesture. The limit is four bands. |

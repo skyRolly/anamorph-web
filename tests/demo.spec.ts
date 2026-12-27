@@ -521,6 +521,84 @@ test('a preset recall replaces the whole band state, while source changes and By
   await expect(page.locator('.play.playing')).toHaveCount(0)
 })
 
+test('frequency commits distinguish untouched labels, retyped values and constrained pins', async ({ page }) => {
+  await reveal(page, 'bands')
+  const splits = page.locator('.plot .split')
+  const input = page.locator('.frequency')
+  async function enter(index: number, text: string) {
+    await splits.nth(index).press('Enter')
+    await input.fill(text)
+    await input.press('Enter')
+  }
+  await enter(0, '180.25')
+  await splits.first().press('Enter')
+  await expect(input).toHaveValue('180')
+  await input.press('Enter')
+  await expect(splits.first()).toHaveAttribute('aria-valuenow', '180.25')
+  await splits.first().press('Enter')
+  await page.keyboard.type('180')
+  await input.press('Enter')
+  await expect(splits.first()).toHaveAttribute('aria-valuenow', '180')
+
+  await enter(1, '35.95 Hz')
+  await enter(1, '0 Hz')
+  await expect(splits.nth(1)).toHaveAttribute('aria-valuenow', '35.81')
+  await expect(splits.last()).toHaveAttribute('aria-valuenow', '3000')
+
+  await enter(0, '8k')
+  const values = () => splits.evaluateAll(els => els.map(el => Number(el.getAttribute('aria-valuenow'))))
+  const before = await values()
+  expect(before).toEqual([8000, 10868.15, 14431.77])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settle(page)
+  await enter(0, '8000 Hz')
+  expect(await values()).toEqual(before)
+})
+
+test('pushed endpoint labels stay legible and open the right split on touch', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({
+    baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'reduce',
+  })
+  try {
+    await reveal(page, 'bands')
+    const plot = page.locator('.plot')
+    const splits = plot.locator('.split')
+    const input = plot.locator('.frequency')
+    await plot.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    const box = (await plot.boundingBox())!
+    for (const right of [true, false]) {
+      await splits.nth(right ? 0 : 2).press('Enter')
+      await input.fill(right ? '99 kHz' : '0 Hz')
+      await input.press('Enter')
+      const endpoint = splits.nth(right ? 2 : 0)
+      await expect(endpoint).toHaveAttribute('aria-valuenow', right ? '20000' : '20')
+      await endpoint.focus()
+      await settle(page)
+      // Measure the bright text, excluding the teal line and the dim ruler.
+      const span = await plot.locator('canvas').evaluate((canvas: HTMLCanvasElement, right) => {
+        const scale = canvas.width / canvas.clientWidth
+        const w = Math.round(40 * scale)
+        const { data } = canvas.getContext('2d')!.getImageData(right ? canvas.width - w : 0,
+          canvas.height - Math.round(21 * scale), w, Math.round(13 * scale))
+        const xs = []
+        for (let i = 0; i < data.length; i += 4) if (data[i] > 145) xs.push((i / 4) % w)
+        return (Math.max(...xs) - Math.min(...xs)) / scale
+      }, right)
+      expect(span).toBeGreaterThan(right ? 21 : 7)
+      const x = box.x + (right ? box.width - 29 : 29)
+      const y = box.y + box.height - 15
+      await page.touchscreen.tap(x, y)
+      await page.touchscreen.tap(x, y)
+      await expect(input).toHaveValue(right ? '20.00k' : '20')
+      await input.press('Escape')
+      await expect(splits).toHaveCount(3)
+    }
+  } finally {
+    await page.close()
+  }
+})
+
 test('a double tap at the top of the frequency label opens the editor without deleting a band', async ({ browser, baseURL }) => {
   const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 }, hasTouch: true })
   try {

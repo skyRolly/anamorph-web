@@ -25,6 +25,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   const model = new Bands()
   const view = new Imager(model)
   let keyboardEdit = false
+  let textEdited = false
   let gesture: Gesture | undefined
   let wheel: { target: Control, anchor: Point } | undefined
   let timer: number | undefined
@@ -64,12 +65,9 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     if (i < 0) return
     view.editing = -1
     input.hidden = true
-    if (commit && input.value !== input.defaultValue) {
+    if (commit && (textEdited || input.value !== input.defaultValue)) {
       const hz = parseHz(input.value)
-      if (hz !== undefined) {
-        model.setFrequency(i, hz)
-        changed(true)
-      }
+      if (hz !== undefined && model.setFrequency(i, hz)) changed(true)
     }
     // Only a keyboard-initiated edit needs to return to the slider. A
     // pointer edit would otherwise leave a focus ring on the moving pin.
@@ -80,6 +78,8 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   function edit(i: number, fromKeyboard = false) {
     keyboardEdit = fromKeyboard
     view.editing = i
+    // The label is rounded. Only an explicit edit should commit that rounding.
+    textEdited = false
     input.defaultValue = input.value = formatHz(model.splits[i])
     input.style.left = clamp(model.positions[i] - 28, 0, model.width - 56) + 'px'
     input.hidden = false
@@ -87,6 +87,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     input.select()
     repaint()
   }
+  input.addEventListener('input', () => { textEdited = true })
   input.addEventListener('blur', () => closeInput(true))
   input.addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== 'Escape') return

@@ -87,6 +87,62 @@ test('typed endpoints, reset, drag spacing and movement thresholds on narrow and
   }
 })
 
+test('inline entry reserves 46 px per neighbour but no outer drag margins', () => {
+  for (const width of [168, 268, 339, 904]) for (const count of [1, 2, 3]) {
+    for (let pin = 0; pin < count; pin++) for (const hz of [0, 99999]) {
+      const b = new Bands()
+      b.width = width
+      while (b.splits.length > count) b.remove(b.splits.length)
+      b.setFrequency(pin, hz)
+      const edge = hz === 0 ? 1 + pin * 46 : width - 1 - (count - 1 - pin) * 46
+      near(b.positions[pin], edge)
+      b.positions.forEach((x, i) => {
+        assert.ok(b.splits[i] >= 20 && b.splits[i] <= 20000)
+        if (i) assert.ok(x - b.positions[i - 1] >= 45.99)
+      })
+      const before = b.settings()
+      b.setFrequency(pin, hz)
+      assert.deepEqual(b.settings(), before)
+    }
+  }
+})
+
+test('typing across one or two splits pushes only the neighbours in the way', () => {
+  const b = new Bands()
+  b.solo = 5
+  const { widths } = b.settings()
+  b.setFrequency(0, 1000)
+  near(b.positions[1], 498)
+  assert.deepEqual([b.splits[0], b.splits[2]], [1000, 3000])
+  b.setFrequency(0, 20000)
+  b.positions.forEach((x, i) => near(x, [811, 857, 903][i]))
+  b.setFrequency(2, 20)
+  b.positions.forEach((x, i) => near(x, [1, 47, 93][i]))
+  b.setFrequency(1, 20000)
+  b.positions.forEach((x, i) => near(x, [1, 857, 903][i]))
+  assert.deepEqual(b.widths, widths)
+  assert.equal(b.solo, 5)
+})
+
+test('a constrained edit writes the pin even below the neighbour movement threshold', () => {
+  const b = new Bands()
+  b.setFrequency(1, frequency(47.32, b.width))
+  const low = b.splits[0]
+  b.setFrequency(1, 20)
+  near(b.positions[1], 47)
+  assert.equal(b.splits[0], low)
+  assert.equal(b.splits[2], 3000)
+})
+
+test('confirming an equivalent value after resize does not spread a crowded row', () => {
+  const b = new Bands()
+  b.setFrequency(0, 8000)
+  b.width = 339
+  const before = b.settings()
+  b.setFrequency(0, parseHz('8 kHz'))
+  assert.deepEqual(b.settings(), before)
+})
+
 test('adding and removing splits preserves the identity of the surviving bands and their solos', () => {
   for (let index = 0; index < 4; index++) {
     const b = new Bands()

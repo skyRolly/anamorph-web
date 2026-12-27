@@ -1,5 +1,5 @@
 import { Columns, Spectrum } from './analysis.ts'
-import { Bands, clamp, formatHz, widthY, xAt, type Control } from './bands.ts'
+import { Bands, clamp, formatHz, labelX, widthY, xAt, type Control } from './bands.ts'
 import { alpha, blue, dim, fit, gradient, line, mix, panel, teal, text, type Context } from './graphics.ts'
 
 const ticks = [60, 100, 300, 600, 1000, 3000, 6000, 10000]
@@ -136,8 +136,9 @@ function pin(g: Context, x: number, h: number, active: number, held: number, dro
   g.restore()
 }
 
-function chip(g: Context, x: number, y: number, value: number, a: number, adding = false) {
+function chip(g: Context, width: number, position: number, y: number, value: number, a: number, adding = false) {
   const half = adding ? 23 : 19
+  const x = labelX(position, width, half)
   g.fillStyle = alpha('#161a21', .9 * a)
   g.beginPath()
   g.roundRect(x - half, y - 7, 2 * half, 15, 3)
@@ -315,7 +316,7 @@ export class Imager {
       const drop = this.dropping && this.pressed?.index === i
       const x = edges[i + 1]
       pin(g, x, h, this.handle[i], this.press[i], drop)
-      if (this.handle[i] > .05 && this.editing !== i && !drop) chip(g, x, ruler, hz, this.handle[i])
+      if (this.handle[i] > .05 && this.editing !== i && !drop) chip(g, w, x, ruler, hz, this.handle[i])
     })
     if (add > .02 && splits.length < 3 && !this.pressed) {
       const x = this.addX
@@ -324,7 +325,7 @@ export class Imager {
       g.setLineDash([3, 3])
       line(g, x, 20, x, ruler - 9, alpha(teal, .55 * add), 1.3)
       g.setLineDash([])
-      chip(g, x, ruler, columns.hz[Math.round(x * 2)], add, true)
+      chip(g, w, x, ruler, columns.hz[Math.round(x * 2)], add, true)
     }
     if (enabled < .999) {
       g.fillStyle = alpha('#0e1014', .5 * (1 - enabled))

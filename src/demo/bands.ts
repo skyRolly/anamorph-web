@@ -46,6 +46,9 @@ export function frequency(x: number, width: number) {
 
 export const formatHz = (hz: number) => hz >= 1000 ? (hz / 1000).toFixed(2) + 'k' : String(Math.round(hz))
 
+// Keep the readout inside the plot without shifting the actual crossover.
+export const labelX = (x: number, width: number, half = 19) => clamp(x, 1 + half, width - 1 - half)
+
 export function parseHz(input: string) {
   const cleaned = input.toLowerCase().replace(/[^\p{L}\p{N}.\-]/gu, '').replace(/(?!^)-/g, '')
   const match = /^(-?(?:\d+\.?\d*|\.\d+))(k|khz|hz)?$/.exec(cleaned)
@@ -74,7 +77,10 @@ export interface Control {
 // to its original frequency when the pointer reverses direction.
 function project(xs: number[], pin: number, width: number, mode: 'drag' | 'insert' | 'edit') {
   const last = xs.length - 1
-  const spacing = Math.min(gap, (width - 2) / (xs.length + 1))
+  // Text entry needs space only between splits. Drag and reset also
+  // reserve a gap at each edge of the plot.
+  const gaps = mode === 'edit' ? Math.max(1, last) : last + 2
+  const spacing = Math.min(gap, (width - 2) / gaps)
   const low = 1 + (mode === 'edit' ? 0 : spacing)
   const high = width - low
   if (mode === 'insert') {
@@ -143,7 +149,17 @@ export class Bands implements BandSettings {
   // Use its full height for both taps, including rounded touch coordinates.
   frequencyLabel({ x, y }: Point) {
     if (Math.abs(y - (this.height - 14.5)) > 7.5) return -1
-    return this.positions.findIndex(px => Math.abs(x - px) < 22)
+    // Edge labels can overlap a neighbour's hit area. Prefer the closest
+    // label while keeping each line reachable after a narrow resize.
+    let index = -1, distance = 22
+    this.positions.forEach((px, i) => {
+      const d = Math.min(Math.abs(x - px), Math.abs(x - labelX(px, this.width)))
+      if (d < distance) {
+        index = i
+        distance = d
+      }
+    })
+    return index
   }
 
   hit(point: Point, touch = false): Control {
@@ -198,14 +214,15 @@ export class Bands implements BandSettings {
   }
 
   setFrequency(index: number, hz?: number) {
-    // Inline text can place the outer splits at exactly 20 Hz / 20 kHz.
-    const value = hz ?? defaults[index]
+    const value = clamp(hz ?? defaults[index], 20, 20000)
+    // An equivalent entry must not re-project other splits after a resize.
+    if (!Number.isFinite(value) || (hz !== undefined && value === this.splits[index])) return false
     const px = xAt(value, this.width)
     const xs = this.positions
     xs[index] = px
     const projected = project(xs, index, this.width, hz === undefined ? 'insert' : 'edit')
-    this.apply(projected)
-    if (projected[index] === px) this.splits[index] = value
+    const primary = projected[index] === px ? value : frequency(projected[index], this.width)
+    return this.apply(projected, { index, hz: primary })
   }
 
   moveSplit(origins: number[], index: number, x: number) {
@@ -228,9 +245,18 @@ export class Bands implements BandSettings {
     return shift
   }
 
-  private apply(xs: number[]) {
+  private apply(xs: number[], edit?: { index: number, hz: number }) {
+    let changed = false
     this.positions.forEach((old, i) => {
-      if (Math.abs(old - xs[i]) > .5) this.splits[i] = frequency(xs[i], this.width)
+      // SpectrumImager exempts the typed or reset pin from the half-pixel
+      // movement threshold, including when the requested value hits a limit.
+      const primary = i === edit?.index
+      if (!primary && Math.abs(old - xs[i]) <= .5) return
+      const hz = primary ? edit.hz : frequency(xs[i], this.width)
+      if (this.splits[i] === hz) return
+      this.splits[i] = hz
+      changed = true
     })
+    return changed
   }
 }
