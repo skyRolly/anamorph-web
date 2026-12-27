@@ -178,6 +178,7 @@
   border: 1px solid #334454;
   border-radius: 2rem;
   color: #b6c9db;
+  -webkit-tap-highlight-color: transparent;
 }
 .bypass[aria-pressed=true] { color: #ffa299; border-color: #ad5e57; background: #2e1c1a }
 .seek {

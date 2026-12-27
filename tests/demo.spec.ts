@@ -300,6 +300,9 @@ test.describe('Touchscreen Bypass', () => {
       await page.setViewportSize({ width, height })
       await reveal(page, 'compare')
       const bypass = page.locator('.bypass')
+      if (await page.evaluate(() => CSS.supports('-webkit-tap-highlight-color', 'transparent'))) {
+        await expect(bypass).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)')
+      }
       await bypass.tap()
       await expect(bypass).toHaveAttribute('aria-pressed', 'true')
       await expect(bypass).toHaveCSS('color', 'rgb(255, 162, 153)')
