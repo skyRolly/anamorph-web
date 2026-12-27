@@ -1,6 +1,6 @@
 # Anamorph
 
-An English preview of RollyTech’s stereo imaging plug-in. Native scrolling moves from Mono and Stereo to two open arcs, the approved B0 icon and three platform controls. The Features index uses text, factory settings and native disclosures.
+A web page of RollyTech’s stereo imaging plug-in. Native scrolling moves from Mono and Stereo to two open arcs, the approved B0 icon and three platform controls. The Features index uses text, factory settings and native disclosures.
 
 [Shared preview](https://skyrolly.github.io/anamorph-web/) · [Downloads](https://skyrolly.github.io/anamorph-web/#download) · [Features](https://skyrolly.github.io/anamorph-web/#features) · [Reveal brief](reference/reveal/IMPLEMENTATION.md)
 
