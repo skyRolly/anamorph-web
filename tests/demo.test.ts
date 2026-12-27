@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Meters, Spectrum } from '../src/demo/analysis.ts'
 import { Bands, formatHz, frequency, parseHz, widthY, xAt } from '../src/demo/bands.ts'
 import { duration, loopStart, presets, sources } from '../src/demo/catalog.ts'
 import { loopFrames } from '../src/demo/mp3.ts'
+import waveforms from '../src/demo/waveforms.json' with { type: 'json' }
 
 const near = (a: number, b: number, tolerance = .0001) =>
   assert.ok(Math.abs(a - b) < tolerance, a + ' differs from ' + b)
@@ -326,6 +328,25 @@ test('all eight banks contain a dry slot followed by the ten ordered factory pre
     near(loopStart(i, 108.24), seconds)
     near(loopStart(i, 108.264), seconds + 1105 / 48000)
     assert.ok(seconds + duration < 108.24)
+  }
+})
+
+test('the waveform data covers every current MP3 and the entire dry loop', () => {
+  assert.deepEqual(Object.keys(waveforms.peaks).sort(), Object.keys(sources).sort())
+  assert.equal(waveforms.frames, duration * 48000)
+  for (const key of Object.keys(waveforms.peaks) as (keyof typeof sources)[]) {
+    const file = readFileSync('src/demo/audio/' + key + '.mp3')
+    assert.equal(waveforms.hashes[key], createHash('sha256').update(file).digest('hex'),
+      key + ' changed. Regenerate the waveform data with node scripts/waveforms.ts')
+    const peaks = Buffer.from(waveforms.peaks[key], 'base64')
+    assert.equal(peaks.length % 3, 0)
+    let sample = 0
+    for (let i = 0; i < peaks.length; i += 3) {
+      const delta = peaks.readUInt16BE(i)
+      assert.ok(delta <= waveforms.windowSize)
+      sample += delta
+    }
+    assert.ok(sample >= waveforms.frames)
   }
 })
 

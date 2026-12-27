@@ -1,26 +1,40 @@
-import { duration, loopStart } from './catalog.ts'
+import { duration } from './catalog.ts'
 import { editor } from './editor.ts'
 import { fit } from './graphics.ts'
 import { Player } from './player.ts'
 import { scopeDisplay } from './scope.ts'
+import waveforms from './waveforms.json'
 
 export { preloadAudio } from './audio.ts'
 
-function waveform(canvas: HTMLCanvasElement, width: number, height: number, buffer?: AudioBuffer) {
+const peaks: Record<string, string> = waveforms.peaks
+
+function waveform(canvas: HTMLCanvasElement, width: number, height: number, source: string) {
   const g = fit(canvas, width, height)
   if (!g) return
   g.clearRect(0, 0, width, height)
-  if (!buffer) return
-  const data = buffer.getChannelData(0)
-  const origin = loopStart(-1, buffer.duration) * buffer.sampleRate
+  // Each peak stores a two-byte sample delta and a one-byte height. The
+  // dry waveform depends only on the source, never on a decoder or preset.
+  const data = atob(peaks[source])
+  const positions = new Uint32Array(data.length / 3)
+  let sample = 0
+  for (let i = 0; i < positions.length; i++) {
+    sample += data.charCodeAt(3 * i) * 256 + data.charCodeAt(3 * i + 1)
+    positions[i] = sample
+  }
   const stride = 3
-  const step = duration * buffer.sampleRate * stride / width
+  const step = waveforms.frames * stride / width
+  const span = Math.max(step, waveforms.windowSize)
+  let first = 0
   g.fillStyle = '#7191a8'
   for (let i = 0; i < width / stride; i++) {
-    let a = 0
-    const start = Math.floor(origin + i * step)
-    for (let j = start; j < start + step; j++) a = Math.max(a, Math.abs(data[j]))
-    const bar = Math.max(2, height * Math.min(1, a * 1.55))
+    const start = Math.floor(i * step)
+    while (first < positions.length && positions[first] < start) first++
+    let peak = 0
+    for (let j = first; j < positions.length && positions[j] < start + span; j++) {
+      peak = Math.max(peak, data.charCodeAt(3 * j + 2))
+    }
+    const bar = Math.max(2, height * peak / 255)
     g.fillRect(stride * i, (height - bar) / 2, 1.7, bar)
   }
 }
@@ -45,7 +59,7 @@ export function mount(reduced: MediaQueryList) {
   let frame = 0, previous = 0, refresh = true
   let owner: HTMLElement | undefined
   let waveWidth = 0, waveHeight = 0
-  let drawn: AudioBuffer | undefined
+  let drawn: string | undefined
 
   function schedule() {
     if (!frame && (visible.size || refresh) && !document.hidden) frame = requestAnimationFrame(paint)
@@ -91,8 +105,8 @@ export function mount(reduced: MediaQueryList) {
     buttons[player.preset].checked = true
     preset.value = player.bypass ? 'dry' : String(player.preset)
     bypass.setAttribute('aria-pressed', String(player.bypass))
-    if (!player.loading && drawn !== player.buffer) {
-      drawn = player.buffer
+    if (drawn !== player.source) {
+      drawn = player.source
       waveform(wave, waveWidth, waveHeight, drawn)
     }
     refresh = true
@@ -156,7 +170,7 @@ export function mount(reduced: MediaQueryList) {
       if (target === wave) {
         waveWidth = w
         waveHeight = h
-        waveform(wave, w, h, drawn)
+        waveform(wave, w, h, player.source)
       }
     }
     refresh = true

@@ -51,6 +51,8 @@ The current page keeps the compressed files in memory. After preloading, opening
 
 Rows 02–04 share a player, source and loop position. Opening any of these three rows starts decoding. Only a user gesture starts playback. Closing the controlling row or leaving the page pauses playback.
 
+Row 04 draws the selected source’s dry waveform immediately, including when the source changes in row 02 or 03. The demo module includes [peak data](src/demo/waveforms.json) for all eight sources. Drawing and resizing use those peaks independently of downloads and decoding. Preset changes and Bypass keep the same waveform and playhead.
+
 Changing presets in row 03 or 04 recalls the factory Multiband settings in row 02 and keeps the loop position. Returning from Bypass to the same preset in row 03 preserves edits. Clicking a preset in row 04 always recalls it, even when it is already selected. All ten presets enable four bands at 180, 800 and 3000 Hz with Solo cleared. Wide Master sets the widths to 90%, 100%, 100% and 125%. The other nine use 100% in every band. These values follow the plug-in’s [parameter defaults](https://github.com/skyRolly/Anamorph/blob/84199ea6c66459395cb51a5bf4ad4019e4445fc3/src/PluginParameters.cpp#L280-L296) and [factory overrides](https://github.com/skyRolly/Anamorph/blob/84199ea6c66459395cb51a5bf4ad4019e4445fc3/src/PresetManager.cpp#L29-L51).
 
 Edits in row 02 leave the shared preset selected. Its power switch disables only the Multiband stage. Changing sources, pausing, seeking and toggling Bypass preserve the edits. Bypass plays the original dry loop. Opening or cancelling a frequency edit leaves the audio running unchanged.
@@ -87,7 +89,8 @@ The player queues the [selected loop](src/demo/mp3.ts) from the cached MP3 befor
 1. Use a 48 kHz stereo source, four bars at 100 BPM (460,800 samples per channel). Render two cycles with the native processor, loading each preset by ID in [catalog order](src/demo/catalog.ts). Keep the second cycle after warm-up and blend the final 55 ms toward the corresponding tail of the first cycle.
 2. Match integrated BS.1770 loudness within each source, targeting −16.5 LUFS. Apply a common trim to all eleven versions if the sample peak would exceed 0.72. Verify peaks and loudness again after encoding.
 3. Wrap 5,760 samples from the opposite end around each side of every loop. Concatenate dry, Default and the remaining nine presets into a single 108.24 s stereo file. Encode once using LAME VBR quality 2 with gapless metadata. Keep each source filename and the order in `catalog.ts`. The player accounts for decoders that retain MP3 encoder delay.
-4. Run the browser tests and audition the transitions, especially the loop seam, Bypass and the mono source. Keep intermediate WAVs, raw processor output and the native harness outside the published files.
+4. With FFmpeg installed, run `node scripts/waveforms.ts` and commit the regenerated `src/demo/waveforms.json` alongside any replaced MP3s. Ordinary builds use the checked-in data and require no FFmpeg installation.
+5. Run the browser tests and audition the transitions, especially the loop seam, Bypass and the mono source. Keep intermediate WAVs, raw processor output and the native harness outside the published files.
 
 ## Configure the release
 

@@ -991,10 +991,26 @@ test('preloaded sources play offline with 11 non-silent, aligned stereo loops ea
         const base = start + (preset + 1) * step
         for (let j = 0; j < n; j++) maxError = Math.max(maxError, Math.abs(source[offset + j] - full[base + j]))
       }
-      return { channels: buffer.numberOfChannels, length: buffer.duration, slots, maxError }
+      // Sum the painted alpha down each bar and compare it with the actual
+      // dry samples. This catches a shifted or mismatched precomputed peak.
+      const wave = document.querySelector<HTMLCanvasElement>('.seek canvas')!
+      const { width, height } = wave
+      const pixels = wave.getContext('2d')!.getImageData(0, 0, width, height).data
+      const span = n * 3 / width
+      let barError = 0
+      for (let x = 0; x < width; x += 3) {
+        const from = start + Math.floor(x * n / width)
+        let peak = 0, painted = 0
+        for (let j = from; j < from + span; j++) peak = Math.max(peak, Math.abs(left[j]))
+        for (let y = 0; y < height; y++) painted += pixels[(y * width + x) * 4 + 3] / 255
+        const expected = Math.max(2, height * Math.min(1, peak * 1.55))
+        barError = Math.max(barError, Math.abs(expected - painted))
+      }
+      return { channels: buffer.numberOfChannels, length: buffer.duration, slots, maxError, barError }
     }, initialPreset)
     // Firefox may round a decoded sample differently by one 16-bit step.
     expect(result.maxError, key).toBeLessThan(.000032)
+    expect(result.barError, key).toBeLessThan(1)
     expect(result.channels).toBe(2)
     expect(result.length).toBeGreaterThanOrEqual(108.239)
     expect(result.length).toBeLessThan(108.3)
@@ -1005,6 +1021,51 @@ test('preloaded sources play offline with 11 non-silent, aligned stereo loops ea
   }
   await demo.locator('.play').click()
   expect(requests).toHaveLength(Object.keys(sources).length)
+})
+
+test('the comparison waveform follows every picker immediately, even with decoding stalled', async ({ page }) => {
+  await reveal(page)
+  const play = page.locator('[data-demo=compare] .play')
+  await play.click()
+  const wave = page.locator('.seek canvas')
+  const pixels = () => wave.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+  const mix = await pixels()
+  await page.evaluate(() => {
+    const gate = new Promise<void>(resolve => Reflect.set(window, 'releaseDecodes', resolve))
+    OfflineAudioContext.prototype.decodeAudioData = new Proxy(OfflineAudioContext.prototype.decodeAudioData, {
+      async apply(fn, ctx, args) {
+        await gate
+        return Reflect.apply(fn, ctx, args)
+      },
+    })
+  })
+  const seen = new Set([mix])
+  for (const [i, key] of Object.keys(sources).slice(1).entries()) {
+    if (i === 3) await play.click()
+    // Read the actual canvas in the same task as the input, before a promise
+    // or the next animation frame could replace a stale waveform.
+    const immediate = await page.locator('.source').nth(i % 3).evaluate((el: HTMLSelectElement, key) => {
+      el.value = key
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+      return document.querySelector<HTMLCanvasElement>('.seek canvas')!.toDataURL()
+    }, key)
+    expect(seen.has(immediate), key).toBe(false)
+    seen.add(immediate)
+    await expect(page.locator('[data-demo][aria-busy=true]')).toHaveCount(3)
+    expect(await pixels() === immediate).toBe(true)
+  }
+  const desktop = await pixels()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settle(page)
+  const phone = await pixels()
+  expect(phone === desktop).toBe(false)
+  await page.locator('[data-demo=compare] .source').selectOption('mix')
+  expect(await pixels() === phone).toBe(false)
+  await page.locator('[data-demo=bands] .source').selectOption('lead')
+  expect(await pixels() === phone).toBe(true)
+  await page.evaluate(() => Reflect.get(window, 'releaseDecodes')())
+  await expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3, { timeout: 15_000 })
+  expect(await pixels() === phone).toBe(true)
 })
 
 test('selection shares pending downloads, skips the queue and keeps the audio clock running', async ({ page }) => {
