@@ -27,6 +27,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   const hit = (p: Point, touch = false) => model.hit(p, touch, view.labelVisible)
   let keyboardEdit = false
   let textEdited = false
+  let typingEnd: number | null = null
   const undoStates: { value: string, start: number | null, end: number | null, edited: boolean }[] = []
   let gesture: Gesture | undefined
   let wheel: { target: Control, anchor: Point } | undefined
@@ -66,6 +67,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     const i = view.editing
     if (i < 0) return
     view.editing = -1
+    typingEnd = null
     undoStates.length = 0
     input.hidden = true
     if (commit && (textEdited || input.value !== input.defaultValue)) {
@@ -92,22 +94,29 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   }
   input.addEventListener('beforeinput', e => {
     if (e.inputType === 'historyUndo') return
-    undoStates.push({ value: input.value, start: input.selectionStart, end: input.selectionEnd, edited: textEdited })
+    const { value, selectionStart: start, selectionEnd: end } = input
+    // Only the start of uninterrupted typing is an undo boundary. A partial
+    // replacement can pass through the opening text at the very same caret.
+    if (e.inputType === 'insertText' && start === end && start === typingEnd) return
+    undoStates.push({ value, start, end, edited: textEdited })
   })
   input.addEventListener('input', e => {
-    if (!(e instanceof InputEvent) || e.inputType !== 'historyUndo') {
+    const type = e instanceof InputEvent ? e.inputType : ''
+    typingEnd = type === 'insertText' ? input.selectionEnd : null
+    if (type !== 'historyUndo') {
       textEdited = true
       return
     }
-    // One native Undo can cover several keystrokes. Match the restored selection
-    // too, since a retyped label and the opening label can have identical text.
+    // Native Undo can also include the deletion preceding a typing run.
     const i = undoStates.findLastIndex(s => s.value === input.value &&
       s.start === input.selectionStart && s.end === input.selectionEnd)
     textEdited = i >= 0 && undoStates[i].edited
     undoStates.length = Math.max(0, i)
   })
   input.addEventListener('blur', () => closeInput(true))
+  input.addEventListener('pointerdown', () => { typingEnd = null })
   input.addEventListener('keydown', e => {
+    if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') typingEnd = null
     if (e.key !== 'Enter' && e.key !== 'Escape') return
     e.preventDefault()
     closeInput(e.key === 'Enter', true)

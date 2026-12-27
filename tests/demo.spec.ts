@@ -586,6 +586,34 @@ test('native Undo keeps the original split precision on Enter and blur', async (
   await expect(split).toHaveAttribute('aria-valuenow', '180')
 })
 
+test('Undo preserves split precision when Backspace and retyping form one edit', async ({ page, browserName }) => {
+  await reveal(page, 'bands')
+  const split = page.locator('.plot .split').first()
+  const input = page.locator('.frequency')
+  await split.press('Enter')
+  await input.fill('180.25')
+  await input.press('Enter')
+
+  for (const key of ['Enter', 'Tab']) {
+    await split.press('Enter')
+    await expect(input).toHaveValue('180')
+    await input.press('End')
+    await input.press('Backspace')
+    await expect(input).toHaveValue('18')
+    await page.keyboard.type('09')
+    await expect(input).toHaveValue('1809')
+    await input.press('ControlOrMeta+z')
+    // Chromium on Linux and Windows undoes the whole edit. Other platforms
+    // may keep the deletion separate from the subsequent typing.
+    if ((browserName !== 'chromium' || process.platform === 'darwin') && await input.inputValue() === '18') {
+      await input.press('ControlOrMeta+z')
+    }
+    await expect(input).toHaveValue('180')
+    await input.press(key)
+    await expect(split).toHaveAttribute('aria-valuenow', '180.25')
+  }
+})
+
 test('Undo distinguishes a retyped frequency from the same untouched label', async ({ page }) => {
   await reveal(page, 'bands')
   const split = page.locator('.plot .split').first()
@@ -620,6 +648,19 @@ test('Undo distinguishes a retyped frequency from the same untouched label', asy
   await expect(input).toHaveValue('180')
   await input.press('Tab')
   await expect(split).toHaveAttribute('aria-valuenow', '180.25')
+
+  // Pasting the final 9 starts its own edit, even with the same text and
+  // caret as typing "09" after Backspace.
+  await split.press('Enter')
+  await input.press('End')
+  await input.press('Backspace')
+  await page.keyboard.type('0')
+  await input.press('ControlOrMeta+v')
+  await expect(input).toHaveValue('1809')
+  await input.press('ControlOrMeta+z')
+  await expect(input).toHaveValue('180')
+  await input.press('Enter')
+  await expect(split).toHaveAttribute('aria-valuenow', '180')
 })
 
 // Locate the rendered digits independently of the model. The red channel
