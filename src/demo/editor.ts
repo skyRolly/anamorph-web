@@ -229,8 +229,11 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     const p = point(e)
     const drag = gesture
     if (!drag && !wheel) {
-      const split = model.positions.findIndex(x => Math.abs(p.x - x) < 7)
-      const band = model.positions.filter(x => p.x >= x).length
+      const positions = model.positions
+      const label = model.frequencyLabel(p)
+      const split = label >= 0 && view.labelVisible(label)
+        ? label : positions.findIndex(x => Math.abs(p.x - x) < 7)
+      const band = positions.filter(x => p.x >= x).length
       const target: Control = split >= 0 ? { kind: 'split', index: split } : { kind: 'width', index: band }
       wheel = { target, anchor: p }
     }

@@ -569,6 +569,34 @@ async function frequencyInk(page: Page) {
   })
 }
 
+test('wheel input over a displaced readout stays on its split until the pointer moves', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await reveal(page, 'bands')
+  const { move } = await position(page)
+  const first = page.locator('.split').first()
+  const input = page.locator('.frequency')
+  const widths = page.locator('.plot .width')
+  const values = () => widths.evaluateAll(els => els.map(el => el.getAttribute('aria-valuenow')))
+  const before = await values()
+  await first.press('Enter')
+  await input.fill('20 Hz')
+  await input.press('Enter')
+  await move(20, 129)
+  await settle(page)
+  expect(Math.abs((await frequencyInk(page)).center - 20)).toBeLessThan(5)
+
+  await page.mouse.wheel(0, -512)
+  await expect(first).toHaveAttribute('aria-valuenow', '35.81')
+  // Both the line and the readout have moved away from the pointer.
+  await page.mouse.wheel(512, 0)
+  await expect(first).toHaveAttribute('aria-valuenow', '49.39')
+  expect(await values()).toEqual(before)
+  await move(20, 90)
+  await page.mouse.wheel(0, -512)
+  await expect(widths.first()).toHaveAttribute('aria-valuenow', '120')
+  await expect(first).toHaveAttribute('aria-valuenow', '49.39')
+})
+
 test('pushed endpoint labels stay legible and open the right split on touch', async ({ browser, baseURL }) => {
   const page = await browser.newPage({
     baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'reduce',
