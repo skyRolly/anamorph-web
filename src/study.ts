@@ -30,24 +30,3 @@ export function describeWidth(value: number) {
   if (value === 200) return '200%, double the original Side level.'
   return `${value}%, ${value < 100 ? 'narrower' : 'wider'} than the original stereo image.`
 }
-
-export function bindStudy(controls: HTMLElement, onChange: (value: number) => void) {
-  const range = controls.querySelector('input')!
-  const readout = controls.querySelector('output')!
-  const reset = controls.querySelector('button')!
-
-  function update() {
-    const width = range.valueAsNumber
-    range.setAttribute('aria-valuetext', describeWidth(width))
-    range.style.setProperty('--level', `${width / 2}%`)
-    readout.value = `${width}%`
-    onChange(width)
-  }
-
-  range.addEventListener('input', update)
-  reset.addEventListener('click', () => {
-    range.value = '100'
-    update()
-  })
-  update()
-}

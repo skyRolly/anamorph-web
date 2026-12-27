@@ -29,37 +29,47 @@ export function progress(scrollY: number, top: number, travel: number) {
   return travel > 0 ? clamp((scrollY - top) / travel) : 1
 }
 
-// Collapse only intervals in which both the light and the words are still.
-export function poseAt(p: number) {
-  if (p <= 0.065) return 0
-  if (p >= 0.38 && p <= 0.475) return 0.43
-  if (p >= 0.83 && p <= 0.91) return 0.85
-  return p
+function smooth(start: number, end: number, p: number) {
+  const t = clamp((p - start) / (end - start))
+  return t ** 3 * (10 + t * (6 * t - 15))
 }
 
-export interface Bounds {
+// Preserve the original scroll distance to the Stereo pause.
+const early = 0.35 / 0.475
+export function poseAt(p: number) {
+  if (p <= 0.065 * early) return 0
+  if (p >= 0.38 * early && p <= 0.35) return 0.35
+  if (p >= 0.642 && p <= 0.65) return 0.642
+  return Math.min(p, 0.98)
+}
+
+interface Bounds {
   width: number
   height: number
   headerBottom: number
   captionTop: number
   titleHeight: number
+  slot: { x: number, y: number, size: number }
+  nameTop: number
 }
 
-export function layout({ width, height, headerBottom, captionTop, titleHeight }: Bounds) {
+export function layout({ width, height, headerBottom, captionTop, titleHeight, slot, nameTop }: Bounds) {
   const x = width / 2
   const gap = Math.min(0.019 * height, 20)
   const y = clamp(height * 428 / 900, headerBottom + gap, captionTop - gap)
   const space = Math.max(0, Math.min(y - headerBottom - gap, captionTop - y - gap))
   const mono = Math.min(width * 0.448, height * 335 / 900, space)
   const stereo = Math.min(width * 0.459 * 297 / 407, height * 297 / 900, space)
-  const titleY = Math.min(height * 750 / 900, captionTop - gap * 1.9 - titleHeight / 2)
-  const top = headerBottom
-  const bottom = titleY - titleHeight / 2 - gap * 1.6
-  const plane = Math.max(0, Math.min(height * 806 / 900, width * 1.29, (bottom - top) / 0.76))
-  const endY = clamp(height * 374 / 900, top + plane * 0.373, bottom - plane * 0.383)
-  const scope = Math.min(width * 0.398, plane * 282 / 806)
-  const outgoing = Math.min(height * 334 / 900, width * 0.70, space + height * 0.06)
-  return { x, y, mono, stereo, outgoing, titleY, endY, plane, scope }
+  const titleY = Math.min(height * (width < 600 ? 0.77 : 750 / 900), captionTop - gap * 1.9 - titleHeight / 2)
+  // The tips can share the masthead's empty middle on wide screens.
+  const top = width >= height * 1.35 ? Math.min(headerBottom, height * 0.048) : headerBottom + gap
+  const bottom = titleY - titleHeight / 2 - gap * 1.55
+  const plane = Math.max(0, Math.min(height * 806 / 900, width * 1.22, (bottom - top) / 0.78))
+  const endY = clamp(height * (width < 600 ? 0.408 : 374 / 900), top + plane * 0.387, bottom - plane * 0.393)
+  const framedY = height * 0.47
+  const ceiling = headerBottom + gap
+  const framed = Math.max(0, Math.min(width * 0.86, height * 649 / 900, 2 * (framedY - ceiling), plane))
+  return { x, y, mono, stereo, titleY, endY, plane, framedY, framed, ceiling, slot, nameTop }
 }
 
 export type Layout = ReturnType<typeof layout>
@@ -69,65 +79,94 @@ export function designPoint([x, y]: Point, centerX: number, centerY: number, pla
   return [centerX + (x - 512) * scale, centerY + (y - 512) * scale]
 }
 
-// Two compatible quadrants, ordered from the top via a vertical tangent
-// to the bottom. The outside rim keeps moving even as its light dies.
-function semicircle(x: number, y: number, r: number, direction: number): Rim {
-  const d = direction * r
-  const k = 4 / 3 * Math.tan(Math.PI / 8)
-  return [
-    [x, y - r], [x + k * d, y - r], [x + d, y - k * r], [x + d, y],
-    [x + d, y + k * r], [x + k * d, y + r], [x, y + r],
-  ]
-}
+function ring(side: Side, mid: number, cy: number, radius: number, gap: number, correction: number, p: number) {
+  const sign = side === 'left' ? 1 : -1
+  const points = b0[side]
+  const cx = mid - sign * (radius + gap / 2)
+  const virtualX = points[3][0] - sign * 482
+  const polar = ([x, y]: Point) => Math.atan2(y - 512, sign * (x - virtualX))
+  const top = polar(points[0]), bottom = polar(points[6])
+  const cut = smooth(0.399, 0.5, p)
+  const feather = mix(1.43, 0.268, ease(0.414, 0.505, p))
+  const fade = ease(0.402, 0.495, p)
+  const dim = 0.85 * ease(0.404, 0.496, p)
 
-export function frameAt(p: number, layout: Layout) {
-  const { x, mono, stereo, outgoing, plane } = layout
-  const split = ease(0.065, 0.38, p)
-  const leave = ease(0.475, 0.81, p)
-  const fit = ease(0.532, 0.801, p)
-  const y = mix(layout.y, layout.endY, ease(0.475, 0.797, p))
-  const radius = mix(mix(mono, stereo, split), outgoing, leave)
-  const offset = mix(stereo * 110 / 297 * split, outgoing * 365 / 334, leave)
-
-  function rims(side: Side, direction: number) {
-    const cx = x - direction * offset
-    const circle = semicircle(cx, y, radius, direction)
-    function point(i: number): Point {
-      const a = circle[i]
-      const b = designPoint(b0[side][i], x, y, plane)
-      return [mix(a[0], b[0], fit), mix(a[1], b[1], fit)]
-    }
-    const facing: Rim = [point(0), point(1), point(2), point(3), point(4), point(5), point(6)]
-    const far = semicircle(cx, y, radius, -direction)
-    // The tips must stay joined as they start to fit the master. Reflect
-    // each handle to keep the tangents continuous until the far rim fades.
-    const mirror = ([x, y]: Point, [u, v]: Point): Point => [2 * x - u, 2 * y - v]
-    const outside: Rim = [
-      facing[0], mirror(facing[0], facing[1]), far[2], far[3], far[4],
-      mirror(facing[6], facing[5]), facing[6],
-    ]
-    return { facing, outside }
+  // Angle zero faces the other ring. The mask never moves a point.
+  function point(angle: number, r = radius): Point {
+    return [cx + sign * r * Math.cos(angle), cy + r * Math.sin(angle)]
   }
 
-  // One bright circle at rest. The coincident outside halves start dark.
-  const outside = ease(0, 0.065, split) * (1 - ease(0.535, 0.74, p))
-  const bridge = ease(0.615, 0.805, p) * (1 - ease(0.91, 0.957, p))
+  function light(angle: number) {
+    const t = Math.abs(angle)
+    const edge = mix(Math.PI + 0.94, angle < 0 ? -top : bottom, cut)
+    return (1 - fade * ease(edge - feather, edge, t)) * (1 - dim * ease(0.7, 2.94, t))
+  }
+
+  // Each master point supplies a direction. Its radial departure from a
+  // circle is completely suppressed until both returns have disappeared.
+  function facing(half: 0 | 1, t: number) {
+    const i = 3 * half, z = 1 - t
+    const cubic = (k: 0 | 1) => z ** 3 * points[i][k] + 3 * z * z * t * points[i + 1][k]
+      + 3 * z * t * t * points[i + 2][k] + t ** 3 * points[i + 3][k]
+    const bx = cubic(0), by = cubic(1)
+    const angle = polar([bx, by])
+    const r = radius + correction * (Math.hypot(bx - virtualX, by - 512) - 482)
+    return { angle, point: point(angle, r) }
+  }
+  return { sign, cx, cy, radius, top, bottom, point, light, facing }
+}
+
+export type Ring = ReturnType<typeof ring>
+
+function enclosure(p: number, scene: Layout) {
+  const { x, endY, plane, framed, framedY, slot, ceiling, nameTop } = scene
+  const fit = smooth(0.65, 0.736, p)
+  const shrink = smooth(0.735, 0.91, p)
+  const size = mix(plane, framed, fit) * (slot.size / framed) ** shrink
+  const y = mix(mix(endY, framedY, fit), slot.y, shrink)
+  const safe = ease(0, 9, Math.min(x - size / 2, y - size / 2 - ceiling + 12))
+  const clear = ease(0, Math.min(12, nameTop - slot.y - slot.size / 2 - 0.5), nameTop - y - size / 2)
   return {
-    x, y, radius, offset, plane, split, leave, fit, outside, bridge,
-    left: rims('left', 1),
-    right: rims('right', -1),
-    flare: designPoint(b0.flare, x, y, plane),
-    light: 1 - ease(0.914, 0.971, p),
-    // First a vertical trace, then the existing stereo example opens up.
-    trace: ease(0.913, 0.953, p),
-    spread: ease(0.948, 1, p),
-    grid: ease(0.93, 0.985, p),
+    x: mix(x, slot.x, shrink), y, size,
+    lip: safe * ease(0.67, 0.728, p),
+    body: safe * ease(0.698, 0.76, p),
+    name: clear * ease(0.855, 0.919, p),
+    motto: clear * ease(0.884, 0.947, p),
+    actions: clear * ease(0.915, 0.98, p),
+  }
+}
+
+export function frameAt(progress: number, scene: Layout) {
+  const p = poseAt(progress)
+  const { x, mono, stereo, plane } = scene
+  const s = plane / 1024
+  const split = ease(0.065 * early, 0.38 * early, p)
+  const a = clamp((p - 0.35) / 0.15)
+  const open = ease(0.5, 0.588, p)
+  const finish = smooth(0.588, 0.612, p)
+  const left = b0.left[3][0], right = b0.right[3][0]
+  const waist = (left + right) / 2
+  const radius = mix(mix(mono, stereo, split), 482 * s, open)
+  const mid = x + (waist - 512) * s * open
+  const y = mix(scene.y, scene.endY, open)
+  const gap = p < 0.35 ? 2 * (stereo * 110 / 297 * split - radius)
+    : p < 0.5 ? -2 * stereo * (1 - 110 / 297) * (1 - a * a) ** 2
+      : (right - left) * s * open
+  const bias = open * ease(0, 0.35, open)
+  const flare: Point = [mid + (b0.flare[0] - waist) * s * bias, y + (b0.flare[1] - 512) * s * bias]
+  return {
+    p, x, y, radius, gap, plane, split, open, finish, flare,
+    left: ring('left', mid, y, radius, gap, finish * s, p),
+    right: ring('right', mid, y, radius, gap, finish * s, p),
+    transfer: ease(0.612, 0.642, p),
+    icon: enclosure(p, scene),
     copy: {
-      mono: 1 - ease(0.17, 0.24, p),
-      stereo: ease(0.25, 0.34, p) * (1 - ease(0.475, 0.539, p)),
-      mark: ease(0.74, 0.83, p) * (1 - ease(0.91, 0.947, p)),
-      description: 1 - ease(0.91, 0.947, p),
-      field: ease(0.949, 0.993, p),
+      mono: 1 - ease(0.17 * early, 0.24 * early, p),
+      stereo: ease(0.25 * early, 0.34 * early, p) * (1 - ease(0.35, 0.382, p)),
+      mark: ease(0.562, 0.606, p) * (1 - ease(0.65, 0.686, p)),
+      description: 1 - ease(0.65, 0.692, p),
+      identity: 1 - ease(0.757, 0.82, p),
+      maker: ease(0.818, 0.862, p),
     },
   }
 }

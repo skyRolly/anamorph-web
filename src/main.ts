@@ -1,45 +1,41 @@
-import { frameAt, layout, mix, ease, progress, poseAt } from './geometry.ts'
+import { frameAt, layout, progress, poseAt } from './geometry.ts'
 import { drawLight } from './light.ts'
-import { drawScope } from './scope.ts'
-import { bindStudy } from './study.ts'
+import { artwork, opticalLayer } from './artwork.ts'
+import { disclosures } from './disclosures.ts'
 
 const select = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const opening = select('.opening')
 const stage = select('.stage')
-const controls = select('.controls')
 const canvas = document.querySelector('canvas')!
+const image = document.querySelector<HTMLImageElement>('.icon')!
+const header = select('.masthead')
+const stack = select('.stack')
+const name = select('#name')
+const actions = select('.actions')
+const motto = select('.motto')
 const still = window.matchMedia('(prefers-reduced-motion: reduce)')
 const copy = {
   mono: select('.mono .words'),
   stereo: select('.stereo .words'),
   mark: select('.mark .conclusion'),
   description: select('.description'),
-  field: select('.field .conclusion'),
-}
-const axes = select('.axes')
-
-function enhanceIndex() {
-  const button = select('#expand')
-  const sections = [...document.querySelectorAll<HTMLDetailsElement>('.measure > details')]
-  const expanded = () => sections.every(section => section.open)
-  const label = () => { button.textContent = expanded() ? 'Collapse all' : 'Expand all' }
-  button.addEventListener('click', () => {
-    const open = !expanded()
-    sections.forEach(section => { section.open = open })
-  })
-  sections.forEach(section => section.addEventListener('toggle', label))
-  label()
-  button.hidden = false
+  identity: select('.identity'),
+  maker: select('.maker'),
 }
 
 function measure() {
-  const { width, height, top: stageTop } = canvas.getBoundingClientRect()
+  const { width, height, left, top: stageTop } = canvas.getBoundingClientRect()
   const { top, height: total } = opening.getBoundingClientRect()
-  const headerBottom = select('.masthead').getBoundingClientRect().bottom - stageTop
+  const headerBottom = header.getBoundingClientRect().bottom - stageTop
   const captionTop = copy.description.getBoundingClientRect().top - stageTop
-  const titleHeight = Math.max(copy.mark.offsetHeight, copy.field.offsetHeight)
-  const geometry = layout({ width, height, headerBottom, captionTop, titleHeight })
-  return { width, height, top: top + window.scrollY, travel: total - stage.offsetHeight, geometry }
+  const titleHeight = copy.mark.offsetHeight
+  const box = select('.icon-slot').getBoundingClientRect()
+  const slot = { x: box.left + box.width / 2 - left, y: box.top + box.height / 2 - stageTop, size: box.width }
+  const geometry = layout({ width, height, headerBottom, captionTop, titleHeight, slot, nameTop: name.offsetTop })
+  const fits = geometry.mono >= 86 && geometry.plane >= 154 && geometry.framed >= slot.size &&
+    copy.mono.scrollWidth <= geometry.mono * 1.43 && copy.stereo.scrollWidth <= geometry.stereo * 1.18 &&
+    headerBottom < slot.y - slot.size / 2 && stack.offsetTop + stack.offsetHeight + 12 <= height
+  return { fits, width, height, top: top + window.scrollY, travel: total - height, geometry }
 }
 
 function resize(ctx: CanvasRenderingContext2D, width: number, height: number, scale: number) {
@@ -47,133 +43,169 @@ function resize(ctx: CanvasRenderingContext2D, width: number, height: number, sc
   const h = Math.max(1, Math.round(height * scale))
   if (ctx.canvas.width !== w) ctx.canvas.width = w
   if (ctx.canvas.height !== h) ctx.canvas.height = h
+  // Invert *each* rounded buffer dimension. Compositing the buffer into
+  // its content box then maps a CSS unit to exactly one CSS pixel on both axes.
+  ctx.resetTransform()
   ctx.setTransform(w / width, 0, 0, h / height, 0, 0)
 }
 
+function unpin() {
+  opening.classList.remove('motion')
+  actions.inert = false
+  for (const node of [...Object.values(copy), image, name, motto, actions]) {
+    node.style.opacity = ''
+    node.style.transform = ''
+  }
+}
+
+function reveal(node: HTMLElement, opacity: number) {
+  node.style.opacity = String(opacity)
+  node.style.transform = opacity === 1 ? '' : `translateY(${12 * (1 - opacity)}px)`
+}
+
 function start(ctx: CanvasRenderingContext2D, glow: CanvasRenderingContext2D) {
-  let cached: ReturnType<typeof measure>
-  let widthValue = 100
+  const anchors = [select('#download'), select('#features')]
+  let offsets: number[] = []
+  let lastScroll = window.scrollY
+  let cached: ReturnType<typeof measure> | undefined
+  let optics: ReturnType<typeof opticalLayer> | undefined
+  let drawArtwork: ReturnType<typeof artwork>
+  let previous = -1
   let active = true
   let dirty = true
-  let motion = false
-  let previous = ''
   let request = 0
   const events = new AbortController()
   const options = { passive: true, signal: events.signal }
 
+  // Rotation can clamp the scroll position before resize is delivered.
+  // Remember a settled fragment in the previous layout, including stills.
+  function heldTarget() {
+    return anchors.find((el, i) => Math.abs(lastScroll - offsets[i]) <= 1 && el.matches(':target'))
+  }
+
   function readLayout() {
-    motion = !still.matches
-    opening.classList.toggle('motion', motion)
-    opening.classList.add('ready')
-    cached = measure()
-    // At very large text sizes or very small heights, put the words and
-    // art in normal flow rather than squeeze them into a pinned viewport.
-    if (motion && (cached.geometry.mono < 86 || cached.geometry.plane < 154 ||
-      copy.mono.scrollWidth > cached.geometry.mono * 1.43 ||
-      copy.stereo.scrollWidth > cached.geometry.stereo * 1.18)) {
-      motion = false
-      opening.classList.remove('motion')
-      cached = measure()
-    }
-    const { width, height, geometry } = cached
-    opening.style.setProperty('--horizon', `${geometry.y}px`)
-    opening.style.setProperty('--ending', `${geometry.titleY}px`)
-    const density = Math.min(2, window.devicePixelRatio, Math.sqrt(5_000_000 / (width * height)))
-    resize(ctx, width, height, density)
-    resize(glow, width, height, 0.25)
     dirty = false
-    previous = ''
+    previous = -1
+    const target = heldTarget() ?? anchors.find(el =>
+      el.matches(':target') && Math.abs(el.getBoundingClientRect().top) <= 1)
+    cached = undefined
+    if (!still.matches) {
+      opening.classList.add('motion')
+      const bounds = measure()
+      if (bounds.fits) cached = bounds
+    }
+    if (cached) {
+      const { width, height, geometry } = cached
+      opening.style.setProperty('--horizon', `${geometry.y}px`)
+      opening.style.setProperty('--ending', `${geometry.titleY}px`)
+      const density = Math.min(2, window.devicePixelRatio, Math.sqrt(5_000_000 / (width * height)))
+      resize(ctx, width, height, density)
+      resize(glow, width, height, 0.25)
+      optics ??= opticalLayer(image)
+      drawArtwork = artwork(ctx, optics)
+    } else unpin()
+    offsets = anchors.map(el => window.scrollY + el.getBoundingClientRect().top)
+    if (target && Math.abs(target.getBoundingClientRect().top) > 1) target.scrollIntoView({ behavior: 'instant' })
+    lastScroll = window.scrollY
   }
 
   function draw() {
     if (dirty) readLayout()
+    if (!cached) return
     const { top, travel, geometry, width, height } = cached
-    const p = motion ? progress(window.scrollY, top, travel) : 1
-    // After release, let the same field settle into a smaller diagram
-    // above the controls as the entire stage moves out in document flow.
-    const after = motion ? ease(0, height * 0.34, window.scrollY - top - travel) : 0
-    // A scroll through any of the still intervals needs no redraw.
-    const key = `${poseAt(p)}:${after}:${widthValue}`
-    if (key === previous) return
-    previous = key
-    ctx.clearRect(0, 0, width, height)
-    if (!motion) {
-      ctx.save()
-      ctx.translate(width / 2, height / 2)
-      drawScope(ctx, Math.min(width, height) * 0.398, widthValue)
-      ctx.restore()
-      return
-    }
-
+    const p = poseAt(progress(window.scrollY, top, travel))
+    if (p === previous) return
     const frame = frameAt(p, geometry)
-    for (const [key, node] of Object.entries(copy)) {
-      node.style.opacity = String(frame.copy[key as keyof typeof copy])
+    const { icon } = frame
+    for (const key of Object.keys(copy) as (keyof typeof copy)[]) {
+      copy[key].style.opacity = String(frame.copy[key])
     }
-    axes.style.opacity = String(frame.copy.field)
-    if (frame.light > 0) drawLight(ctx, glow, frame, width, height)
-    if (frame.trace > 0) {
-      // Reserve enough space for the Mid label in short landscape views.
-      const r = Math.min(geometry.scope, height * 0.196, height * 0.25 - 24)
-      const y = Math.min(height * 0.56, geometry.titleY - r - height * 0.065)
-      ctx.save()
-      ctx.translate(frame.x, mix(frame.y, y, after))
-      drawScope(ctx, mix(geometry.scope, r, after), widthValue, frame.trace, frame.spread, frame.grid)
-      ctx.restore()
+    // The final image is real HTML. Scale that same image down to its
+    // measured slot and drop the transform completely at rest.
+    const slot = geometry.slot
+    image.style.opacity = String(icon.body)
+    image.style.transform = icon.body && p < 0.91
+      ? `translate(${icon.x - slot.x}px, ${icon.y - slot.y}px) scale(${icon.size / slot.size})`
+      : ''
+    reveal(name, icon.name)
+    reveal(motto, icon.motto)
+    reveal(actions, icon.actions)
+    actions.inert = icon.actions < 0.98
+
+    if (icon.body < 1 || previous < 0.76) {
+      ctx.clearRect(0, 0, width, height)
+      if (frame.transfer < 1) drawLight(ctx, glow, frame, width, height)
+      drawArtwork(frame)
     }
+    previous = p
+  }
+
+  function fallback(error: unknown) {
+    events.abort()
+    cancelAnimationFrame(request)
+    sizes.disconnect()
+    visibility.disconnect()
+    unpin()
+    console.warn('The animation is unavailable. Showing the still compositions.', error)
   }
 
   function render() {
     request = 0
-    try {
-      draw()
-    } catch (error) {
-      events.abort()
-      sizes.disconnect()
-      visibility.disconnect()
-      controls.hidden = true
-      opening.classList.remove('motion', 'ready')
-      console.warn('The interactive illustration is unavailable. Showing still images.', error)
-    }
+    try { draw() } catch (error) { fallback(error) }
   }
-
   function schedule() {
-    if (active && !request) request = requestAnimationFrame(render)
+    if (!request && (active || (dirty && heldTarget()))) request = requestAnimationFrame(render)
   }
   function remeasure() {
     dirty = true
     schedule()
   }
 
-  // No ticking timeline. Scroll only contributes a cached-position update.
-  const sizes = new ResizeObserver(remeasure)
+  const sizes = new ResizeObserver(() => { if (cached) remeasure() })
   const visibility = new IntersectionObserver(([entry]) => {
     active = entry.isIntersecting
-    if (active) schedule()
+    if (active || (dirty && heldTarget())) schedule()
     else {
       cancelAnimationFrame(request)
       request = 0
     }
   })
-  visibility.observe(stage)
-  for (const node of [stage, select('.masthead'), copy.description, copy.mark, copy.field]) sizes.observe(node)
+  visibility.observe(opening)
+  for (const node of [stage, header, copy.description, copy.mark, stack]) sizes.observe(node)
   still.addEventListener('change', remeasure, options)
   window.addEventListener('pageshow', remeasure, options)
   window.addEventListener('resize', remeasure, options)
-  window.addEventListener('scroll', () => { if (motion) schedule() }, options)
+  window.addEventListener('scroll', () => {
+    if (!dirty) lastScroll = window.scrollY
+    if (cached) schedule()
+  }, options)
   document.fonts.addEventListener('loadingdone', remeasure, options)
-  canvas.addEventListener('contextrestored', remeasure, options)
-  bindStudy(controls, value => {
-    if (widthValue === value) return
-    widthValue = value
-    schedule()
-  })
-  controls.hidden = false
+  canvas.addEventListener('contextlost', fallback, options)
   render()
 }
 
-enhanceIndex()
-const pen = canvas.getContext('2d')
-const glow = document.createElement('canvas').getContext('2d')
-if (pen && glow && 'Path2D' in window && 'ResizeObserver' in window && 'IntersectionObserver' in window) {
-  start(pen, glow)
+disclosures(still)
+if ('IntersectionObserver' in window) {
+  const footer = select('footer')
+  footer.classList.add('waiting')
+  const horizon = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) {
+      footer.classList.remove('waiting')
+      horizon.disconnect()
+    }
+  })
+  horizon.observe(footer)
 }
+
+async function initialize() {
+  const ctx = canvas.getContext('2d')
+  const glow = document.createElement('canvas').getContext('2d')
+  if (!ctx?.createConicGradient || !glow || !('Path2D' in window) ||
+    !('ResizeObserver' in window) || !('IntersectionObserver' in window)) return
+  await image.decode()
+  start(ctx, glow)
+}
+initialize().catch(error => {
+  unpin()
+  console.warn('Showing the still compositions.', error)
+})

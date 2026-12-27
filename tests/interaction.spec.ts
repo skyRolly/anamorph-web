@@ -1,10 +1,23 @@
 import { test, expect, type Page } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
 import { capture, capturePath, move, settle } from './browser.ts'
+import { release, type Release } from '../src/release.ts'
+import { withRelease } from '../src/publication.ts'
 
-async function open(page: Page, hash = '') {
+async function open(page: Page, hash = '', script = true) {
   await page.goto('./' + hash)
-  await page.evaluate(() => document.fonts.ready)
+  if (!script) {
+    // In a script-disabled document Firefox cannot resolve page callbacks.
+    await expect.poll(() => page.evaluate(() => document.fonts.status === 'loaded' &&
+      [...document.images].every(img => img.complete && img.naturalWidth > 0))).toBe(true)
+    return
+  }
+  await page.evaluate(() => Promise.all([document.fonts.ready, ...Array.from(document.images, img => img.decode())]))
+  await settle(page)
+}
+
+async function settledPanels(page: Page) {
+  await expect(page.locator('.panel[style*="overflow: clip"]')).toHaveCount(0)
   await settle(page)
 }
 
@@ -12,7 +25,7 @@ async function noOverflow(page: Page) {
   const results = await page.evaluate(() => {
     const width = document.documentElement.clientWidth
     const copy = document.querySelectorAll<HTMLElement>(
-      '.brand, .category, nav a, .caption, .conclusion, .words, .feature, .summary, .track, .formats, .section-head, .detail p',
+      '.brand, .category, nav a, .caption, .conclusion, .words, .feature, .summary, h1, .motto, .installer, .formats, .section-head, .detail p, .detail dd',
     )
     return {
       overflow: document.documentElement.scrollWidth - width,
@@ -26,186 +39,192 @@ async function noOverflow(page: Page) {
   expect(results).toEqual({ overflow: 0, clipped: [] })
 }
 
-async function measureTrace(page: Page) {
-  await settle(page)
-  return page.evaluate(() => {
-    const canvas = document.querySelector('canvas')!
-    const { width, height } = canvas
-    const data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data
-    let left = width, right = 0, top = height, bottom = 0
-    for (let i = 0; i < data.length; i += 4) {
-      // Exclude the graticule, axis lettering and near-transparent points.
-      if (data[i + 3] < 9 || data[i + 2] < 115 || data[i + 2] < 1.5 * data[i]) continue
-      const x = i / 4 % width
-      const y = Math.floor(i / 4 / width)
-      left = Math.min(x, left)
-      right = Math.max(x, right)
-      top = Math.min(y, top)
-      bottom = Math.max(y, bottom)
-    }
-    const rect = canvas.getBoundingClientRect()
-    return {
-      span: right - left + 1,
-      top: rect.top + top * rect.height / height,
-      bottom: rect.top + bottom * rect.height / height,
-    }
-  })
-}
-
 for (const [width, height] of [[1440, 900], [390, 844], [667, 320]]) {
-  test(`keyboard access, Width and reset at ${width} × ${height}`, async ({ page }) => {
+  test(`keyboard, skip link, download arrival, refresh and history at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await open(page)
-    const slider = page.getByRole('slider', { name: 'Width' })
-    const reset = page.getByRole('button', { name: 'Reset Width to 100%' })
     await page.keyboard.press('Tab')
     await expect(page.locator('.skip')).toBeFocused()
     await expect(page.locator('.skip')).toBeInViewport()
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/#study$/)
-    await settle(page)
-    await expect(page.locator('#study')).toBeFocused()
+    await expect(page).toHaveURL(/#download$/)
+    await expect(page.locator('#download')).toBeFocused()
+    await expect(page.locator('h1')).toHaveCSS('opacity', '1')
+    await expect(page.locator('.platforms')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.icon')).toBeInViewport({ ratio: 1 })
     await page.keyboard.press('Tab')
-    await expect(slider).toBeFocused()
-    await expect(slider).toBeInViewport({ ratio: 1 })
-    await expect(reset).toBeInViewport({ ratio: 1 })
-    await expect(slider).toHaveValue('100')
-    const original = await measureTrace(page)
-    expect(original.top).toBeGreaterThan(0)
-    expect(original.bottom).toBeLessThan(height)
-    await expect(slider).toBeFocused()
-    await page.keyboard.press('Home')
-    await expect(slider).toHaveAttribute('aria-valuetext', /0%, mono/)
-    await expect(page.locator('output')).toHaveText('0%')
-    const line = await measureTrace(page)
-    expect(line.span).toBeGreaterThan(0)
-    expect(line.span).toBeLessThan(7)
-    await page.keyboard.press('ArrowRight')
-    await expect(slider).toHaveValue('1')
-    await page.keyboard.press('End')
-    await expect(slider).toHaveAttribute('aria-valuetext', /200%, double/)
-    const wide = await measureTrace(page)
-    expect(wide.span / original.span).toBeGreaterThan(1.78)
-    expect(wide.span / original.span).toBeLessThan(2.2)
-    expect(Math.abs(wide.top - original.top)).toBeLessThan(6)
-    expect(Math.abs(wide.bottom - original.bottom)).toBeLessThan(6)
+    await expect(page.locator('.actions a, #expand').first()).toBeFocused()
+    await open(page, '#download')
+    await page.reload()
+    await expect(page.locator('.actions')).toHaveCSS('opacity', '1')
+    await expect(page.locator('.platforms')).toBeInViewport({ ratio: 1 })
+    await page.goto('./#features')
+    await expect(page.locator('#features-title')).toBeInViewport()
+    await page.goBack()
+    await expect(page).toHaveURL(/#download$/)
+    await expect(page.locator('.actions')).toBeInViewport({ ratio: 1 })
+    await page.goForward()
+    await expect(page).toHaveURL(/#features$/)
+    await expect(page.locator('#features-title')).toBeInViewport()
+    await page.getByRole('link', { name: 'Back to top' }).click()
+    await expect(page.locator('.masthead')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.mono .words')).toHaveCSS('opacity', '1')
     await page.keyboard.press('Tab')
-    await expect(reset).toBeFocused()
-    await page.keyboard.press('Space')
-    await expect(slider).toHaveAttribute('aria-valuetext', /100%, original/)
-    expect((await measureTrace(page)).span).toBe(original.span)
-  })
-
-  // Playwright's screenshot styles can return WebKit focus to the fragment.
-  // Capture the direct link separately from the uninterrupted keyboard path.
-  test(`Width from a direct #study link at ${width} × ${height}`, async ({ page }) => {
-    await page.setViewportSize({ width, height })
-    await open(page, '#study')
-    const slider = page.getByRole('slider', { name: 'Width' })
-    await expect(slider).toBeInViewport({ ratio: 1 })
-    await expect(slider).toHaveValue('100')
-    await slider.focus()
-    await capture(page, '07-width-100')
-    await slider.press('Home')
-    await expect(slider).toHaveValue('0')
-    await settle(page)
-    await capture(page, '08-width-000')
-    await slider.press('End')
-    await expect(slider).toHaveValue('200')
-    await settle(page)
-    await capture(page, '09-width-200')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Features' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#features-title')).toBeInViewport()
   })
 }
 
-test('direct feature links, all disclosures, settings and return navigation', async ({ page }) => {
+for (const [width, height] of [[1440, 900], [390, 844], [768, 1024]]) {
+  test(`individual and simultaneous disclosures, nested Settings and bulk controls at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await open(page, '#features')
+    const summaries = page.locator('.measure > details > summary')
+    const expanded = page.locator('.measure > details[open]')
+    await expect(expanded).toHaveCount(0)
+    await expect(page.locator('.feature')).toHaveText(['Create width.', 'Shape each band.', 'Inspect the signal.', 'Compare by ear.'])
+    await expect(page.locator('.summary')).toHaveText([
+      'Turn a single source into stereo.', 'Keep the lows centered. Open the highs.',
+      'See the image. Listen to its parts.', 'Match loudness before you decide.',
+    ])
+    for (let i = 0; i < 4; i++) {
+      const summary = summaries.nth(i)
+      await summary.focus()
+      await summary.press(i % 2 ? 'Space' : 'Enter')
+      await expect(expanded).toHaveCount(1)
+      await settledPanels(page)
+      await expect(summary).toBeFocused()
+      const panel = expanded.locator(':scope > .panel')
+      await expect(panel).toBeVisible()
+      expect(await panel.evaluate(el => el.clientHeight >= el.scrollHeight - 1)).toBe(true)
+      await noOverflow(page)
+      if (i < 2) {
+        await page.locator('#features').evaluate(el => el.scrollIntoView())
+        await settle(page)
+        await capture(page, i ? '15-wide-master' : '14-mono-to-stereo')
+      }
+      if (i === 3) {
+        await page.locator('.settings summary').press('Enter')
+        await expect(page.getByText(/8× oversampling/)).toBeVisible()
+        await settledPanels(page)
+        await page.locator('.settings summary').press('Space')
+        await settledPanels(page)
+        await expect(page.locator('.settings')).not.toHaveAttribute('open')
+      }
+      await summary.press('Enter')
+      await expect(expanded).toHaveCount(0)
+    }
+    await summaries.first().click()
+    await summaries.nth(1).click()
+    await expect(expanded).toHaveCount(2)
+    await page.getByRole('button', { name: 'Expand all' }).click()
+    await expect(expanded).toHaveCount(4)
+    await expect(page.locator('.algorithms dt')).toHaveText(['Haas', 'Velvet Noise', 'Chorus', 'Dimensional'])
+    await expect(page.getByText('Wide Master', { exact: false })).toBeVisible()
+    await page.locator('.settings summary').click()
+    await settledPanels(page)
+    await expect(page.locator('.settings p')).toBeVisible()
+    await noOverflow(page)
+    await page.locator('#features').screenshot({ path: capturePath(page, '16-all-details') })
+    await page.getByRole('button', { name: 'Collapse all' }).click()
+    await expect(expanded).toHaveCount(0)
+    await expect(page.locator('#expand')).toBeFocused()
+  })
+}
+
+test('reversing a disclosure mid-flight, rewrapping and rapid bulk input leave intrinsic heights', async ({ page }) => {
   await open(page, '#features')
-  await expect(page.getByRole('heading', { name: 'Features' })).toBeInViewport()
-  const all = page.locator('.measure > details[open]')
-  await expect(all).toHaveCount(0)
-  await page.getByRole('button', { name: 'Expand all' }).click()
-  await expect(all).toHaveCount(4)
-  await expect(page.locator('.algorithms dt')).toHaveText(['Haas', 'Velvet Noise', 'Chorus', 'Dimensional'])
-  await expect(page.getByText('Wide Master')).toBeVisible()
-  await page.locator('.settings summary').focus()
-  await page.keyboard.press('Enter')
-  await expect(page.getByText(/8× oversampling/)).toBeVisible()
+  const row = page.locator('.measure > details').first()
+  const summary = row.locator('summary')
+  await summary.focus()
+  await summary.press('Enter')
+  const panel = row.locator('.panel')
+  expect(await panel.evaluate(el => el.getAnimations().some(a => a.effect?.getTiming().duration === 250))).toBe(true)
+  for (const key of ['Enter', 'Space', 'Space', 'Enter']) await page.keyboard.press(key)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settledPanels(page)
+  await expect(summary).toBeFocused()
+  await expect(row).toHaveAttribute('open', '')
+  expect(await panel.evaluate((el: HTMLElement) => [el.style.height, el.style.overflow, el.inert, el.getAnimations().length])).toEqual(['', '', false, 0])
   await noOverflow(page)
-  await page.locator('#features').screenshot({ path: capturePath(page, '14-features-expanded') })
-  await page.getByRole('button', { name: 'Collapse all' }).click()
-  await expect(all).toHaveCount(0)
-  await page.getByRole('link', { name: 'Back to top' }).click()
-  await expect(page.locator('.mono .words')).toHaveCSS('opacity', '1')
-  await expect(page.locator('.masthead')).toBeInViewport({ ratio: 1 })
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('link', { name: 'Features' })).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(page.locator('#width')).toBeFocused()
-  expect((await measureTrace(page)).top).toBeGreaterThan(0)
+  await page.locator('#expand').evaluate((button: HTMLButtonElement) => {
+    for (let i = 0; i < 7; i++) button.click()
+  })
+  await settledPanels(page)
+  await expect(page.locator('.measure > details[open]')).toHaveCount(4)
+  await expect(page.locator('#expand')).toHaveText('Collapse all')
+  await page.locator('#expand').click()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('details[open]')).toHaveCount(0)
+  await expect(page.locator('.closing, .panel[inert]')).toHaveCount(0)
 })
 
-test('orientation changes recalculate the canvas without pinning the feature section', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await open(page)
-  await move(page, 0.43)
-  for (const [width, height] of [[844, 390], [390, 844]]) {
-    await page.setViewportSize({ width, height })
+test('orientation changes preserve a settled anchor, recalculate buffers and unpin constrained layouts', async ({ page }) => {
+  await open(page, '#download')
+  const rotations = [[390, 844], [844, 390], [667, 320], [320, 568], [768, 1024]]
+  const atTarget = async (id: string) => {
     await settle(page)
-    await expect(page.locator('canvas')).toHaveAttribute('width', String(width))
-    await expect(page.locator('canvas')).toHaveAttribute('height', String(height))
-    await move(page, 0.85)
-    await expect(page.locator('.mark .conclusion')).toHaveCSS('opacity', '1')
-    await expect(page.locator('.mark .conclusion')).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => page.locator(id).evaluate(el => Math.abs(el.getBoundingClientRect().top))).toBeLessThan(1.5)
+  }
+  for (const [width, height] of rotations) {
+    await page.setViewportSize({ width, height })
+    await atTarget('#download')
+    if (height === 320) await expect(page.locator('canvas')).toBeHidden()
+    else {
+      await expect(page.locator('canvas')).toHaveAttribute('width', String(width))
+      await expect(page.locator('canvas')).toHaveAttribute('height', String(height))
+    }
+    await expect(page.locator('.icon')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.actions')).toHaveCSS('opacity', '1')
     await noOverflow(page)
   }
+  await move(page, 0.645)
+  await expect(page.locator('.conclusion')).toHaveCSS('opacity', '1')
+  // A lingering fragment must not pull a visitor back after manual scrolling.
+  await page.evaluate(() => dispatchEvent(new Event('resize')))
+  await settle(page)
+  await expect(page.locator('.conclusion')).toHaveCSS('opacity', '1')
   await page.getByRole('link', { name: 'Features' }).click()
-  await expect(page.locator('.stage')).not.toBeInViewport()
-  await page.setViewportSize({ width: 844, height: 390 })
+  for (const [width, height] of [...rotations, [667, 320]]) {
+    await page.setViewportSize({ width, height })
+    await atTarget('#features')
+    await expect(page.locator('#features-title')).toBeInViewport()
+  }
   await page.getByRole('link', { name: 'Back to top' }).click()
-  await expect(page.locator('.mono .words')).toHaveCSS('opacity', '1')
-  await expect(page.locator('canvas')).toHaveAttribute('height', '390')
-})
-
-test('reduced-motion landscape #study shows the full trace and Width controls together', async ({ page }) => {
-  const height = 320
-  await page.setViewportSize({ width: 667, height })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await open(page, '#study')
   await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
-  const trace = await measureTrace(page)
-  expect(trace.span).toBeGreaterThan(0)
-  expect(trace.top).toBeGreaterThan(0)
-  expect(trace.bottom).toBeLessThan(height)
-  await expect(page.getByRole('slider', { name: 'Width' })).toBeInViewport({ ratio: 1 })
-  await expect(page.getByRole('button', { name: 'Reset Width to 100%' })).toBeInViewport({ ratio: 1 })
-  await capture(page, '10-reduced-landscape-study')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('.stage')).toHaveCSS('position', 'sticky')
 })
 
-test('motion preference switches between a sticky stage and static art with the same study', async ({ page }) => {
+test('motion preference switches keep the same arrival point and remove interaction movement', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await open(page)
+  await open(page, '#download')
   await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
-  await expect(page.locator('.still-wrap svg')).toHaveCount(3)
-  await expect(page.locator('.still-wrap svg').last()).toBeVisible()
-  await expect(page.locator('canvas')).toBeVisible()
-  await capture(page, '10-reduced-motion', true)
-  await page.locator('#width').focus()
-  await page.keyboard.press('Home')
-  await expect(page.locator('output')).toHaveText('0%')
-  await page.evaluate(() => scrollTo(0, 0))
+  await expect(page.locator('.still-wrap svg')).toHaveCount(2)
+  await expect(page.locator('.mark img')).toBeVisible()
+  await expect(page.locator('canvas')).toBeHidden()
+  await expect(page.locator('.actions')).toBeInViewport({ ratio: 1 })
+  await capture(page, '17-reduced-motion', true)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect(page.locator('.stage')).toHaveCSS('position', 'sticky')
+  await expect(page.locator('.actions')).toHaveCSS('opacity', '1')
+  await expect(page.locator('.actions')).toBeInViewport({ ratio: 1 })
   await move(page, 0.43)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
-  for (const text of await page.locator('.words, .conclusion, .caption').all()) {
+  for (const text of await page.locator('.words, .conclusion, .caption, h1, .actions').all()) {
     await expect(text).toHaveCSS('opacity', '1')
   }
+  await page.locator('summary').first().click()
+  await expect(page.locator('.algorithms')).toBeVisible()
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
   await noOverflow(page)
 })
 
-for (const fallback of ['disabled JS', 'no canvas', 'drawing error']) {
+for (const fallback of ['disabled JS', 'no canvas', 'drawing error', 'lost context']) {
   test(`static art, details and anchors survive ${fallback}`, async ({ browser, baseURL }) => {
     const page = await browser.newPage({
       baseURL, javaScriptEnabled: fallback !== 'disabled JS', viewport: { width: 390, height: 844 },
@@ -219,18 +238,26 @@ for (const fallback of ['disabled JS', 'no canvas', 'drawing error']) {
           CanvasRenderingContext2D.prototype.stroke = () => { throw new Error('Test renderer failure') }
         })
       }
-      await page.goto('./')
+      await open(page, '', fallback !== 'disabled JS')
+      if (fallback === 'lost context') {
+        await expect(page.locator('.stage')).toHaveCSS('position', 'sticky')
+        await move(page, 0.53)
+        await page.locator('canvas').dispatchEvent('contextlost')
+      }
       await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
       await expect(page.locator('canvas')).toBeHidden()
-      await expect(page.locator('.controls')).toBeHidden()
-      await expect(page.locator('.still')).toHaveCount(4)
-      await expect(page.locator('.field .still')).toBeVisible()
-      if (fallback === 'disabled JS') await capture(page, '11-no-js', true)
+      await expect(page.locator('.still')).toHaveCount(3)
+      await expect(page.locator('.mark img')).toBeVisible()
+      await expect(page.locator('.actions')).not.toHaveAttribute('inert')
+      if (fallback === 'disabled JS') await capture(page, '18-no-js', true)
       await noOverflow(page)
+      await page.goto('./#download')
+      await expect(page.locator('h1')).toBeInViewport()
+      await expect(page.locator('.actions')).toBeInViewport({ ratio: 1 })
       await page.getByRole('link', { name: 'Features' }).click()
       await expect(page.locator('#features-title')).toBeInViewport()
       await page.locator('summary').first().click()
-      await expect(page.getByText('Velvet Noise')).toBeVisible()
+      await expect(page.locator('.algorithms').getByText('Velvet Noise')).toBeVisible()
       await page.getByRole('link', { name: 'Back to top' }).click()
       await expect(page.locator('.masthead')).toBeInViewport()
     } finally {
@@ -239,33 +266,35 @@ for (const fallback of ['disabled JS', 'no canvas', 'drawing error']) {
   })
 }
 
-test('double text size reflows the art, slider and expanded copy on narrow screens', async ({ page }) => {
+test('double text size reflows the art, downloads and expanded copy on narrow screens', async ({ page }) => {
   await open(page)
   await page.addStyleTag({ content: 'html { font-size: 200% }' })
   await page.getByRole('button', { name: 'Expand all' }).click()
   await page.locator('.settings summary').click()
+  await settledPanels(page)
   await expect(page.locator('.settings p')).toBeVisible()
   for (const [width, height] of [[390, 844], [320, 568], [568, 320], [720, 450]]) {
     await page.setViewportSize({ width, height })
     await page.evaluate(() => scrollTo(0, 0))
     await settle(page)
-    await noOverflow(page)
     await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
+    await noOverflow(page)
   }
 })
 
-test('English metadata, preview safeguards, local assets and accessible controls', async ({ page }) => {
+test('English metadata, local assets, accessible controls and typography-only Features', async ({ page }) => {
   const requests: string[] = []
   page.on('request', request => requests.push(request.url()))
   await open(page)
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.locator('[name=robots]')).toHaveAttribute('content', /noindex/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(/Anamorph.*Stereo imaging plug-in/i)
-  await expect(page.locator('video, audio, iframe')).toHaveCount(0)
+  await expect(page.locator('video, audio, iframe, #features :is(img, svg, canvas, picture)')).toHaveCount(0)
   expect(requests.every(url => url.startsWith(page.url()) && !url.includes('reference/'))).toBe(true)
   await page.getByRole('link', { name: 'Features' }).click()
   await page.locator('#expand').click()
   await page.locator('.settings summary').click()
+  await settledPanels(page)
   const tooSmall = await page.evaluate(() => Array.from(document.querySelectorAll('a, button, input, summary'))
     .filter(el => {
       const { width, height } = el.getBoundingClientRect()
@@ -293,14 +322,17 @@ test('holds reuse their image and neither resting nor offscreen stages run a dra
   })
   const count = () => page.evaluate(() => Reflect.get(window, 'renderStats') as { draws: number, requests: number })
   await open(page)
-  await move(page, 0.41)
+  await move(page, 0.3)
   const duringHold = await count()
   expect(duringHold.draws).toBeGreaterThan(0)
-  await move(page, 0.46)
+  await move(page, 0.34)
   expect((await count()).draws).toBe(duringHold.draws)
   const resting = await count()
   await page.waitForTimeout(350)
   expect(await count()).toEqual(resting)
+  await page.goto('./#features')
+  await page.locator('#expand').click()
+  await settledPanels(page)
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
   await settle(page)
   await expect(page.locator('.stage')).not.toBeInViewport()
@@ -311,6 +343,109 @@ test('holds reuse their image and neither resting nor offscreen stages run a dra
   })
   await page.waitForTimeout(250)
   expect(await count()).toEqual(offscreen)
-  await move(page, 0.85)
+  await move(page, 0.55)
   expect((await count()).draws).toBeGreaterThan(offscreen.draws)
+})
+
+const fixtures: Release['downloads'][] = [
+  { Windows: 'https://installers.invalid/windows' },
+  { macOS: 'https://installers.invalid/mac', Windows: 'https://installers.invalid/windows', Linux: 'https://installers.invalid/linux' },
+]
+
+async function enableFixture(page: Page, downloads: Release['downloads']) {
+  const controlRow = (data: Release) => withRelease('<!-- downloads -->', data)
+  await page.route('./', async route => {
+    const response = await route.fetch()
+    const body = (await response.text()).replace(controlRow(release), controlRow({ ...release, downloads }))
+    await route.fulfill({ response, body })
+  })
+  await page.route('https://installers.invalid/**', route => route.fulfill({ contentType: 'text/plain', body: 'Local navigation fixture' }))
+}
+
+for (const downloads of fixtures) {
+  const available = Object.keys(downloads).length
+  test(`local installer fixture with ${available} enabled platform(s) supports keyboard and first-tap navigation`, async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ baseURL, hasTouch: true, viewport: { width: 390, height: 844 } })
+    try {
+      await enableFixture(page, downloads)
+      await open(page)
+      await expect(page.locator('.opening')).toHaveClass(/motion/)
+      await expect(page.locator('.actions')).toHaveAttribute('inert', '')
+      // Role locators can include links in inert trees. Exercise native
+      // focus and keyboard navigation to verify the actual behavior.
+      const first = page.locator('.installer[href]').first()
+      await first.evaluate((el: HTMLElement) => el.focus())
+      await expect(first).not.toBeFocused()
+      await page.locator('nav a').focus()
+      await page.keyboard.press('Tab')
+      await expect(page.locator('#expand')).toBeFocused()
+      await page.goto('./#download')
+      await expect(page.locator('.actions')).not.toHaveAttribute('inert')
+      await expect(page.getByRole('link', { name: /Download Anamorph/ })).toHaveCount(available)
+      await expect(page.locator('.installer:disabled')).toHaveCount(3 - available)
+      if (available === 1) await expect(page.locator('#availability')).toHaveText(
+        'macOS is unavailable in this preview. Linux is unavailable in this preview.')
+      else await expect(page.locator('#availability')).toHaveCount(0)
+      await noOverflow(page)
+      await capture(page, available === 3 ? '19-enabled-fixture' : '20-partial-fixture')
+      await page.locator('#download').focus()
+      await page.keyboard.press('Tab')
+      await expect(first).toBeFocused()
+      await expect(first).toHaveCSS('outline-style', 'solid')
+      const windows = page.getByRole('link', { name: 'Download Anamorph for Windows' })
+      await expect(windows).not.toHaveAttribute('download')
+      await windows.tap()
+      await expect(page).toHaveURL(downloads.Windows!)
+    } finally {
+      await page.close()
+    }
+  })
+}
+
+test('pointer, press and reduced motion on a local enabled fixture and the feature index', async ({ page }) => {
+  await enableFixture(page, fixtures[1])
+  await open(page, '#download')
+  await expect(page.locator('.actions')).not.toHaveAttribute('inert')
+  const windows = page.getByRole('link', { name: 'Download Anamorph for Windows' })
+  const arrow = windows.locator('svg')
+  await expect(arrow).toHaveCSS('transform', 'none')
+  await capture(page, '19-enabled-fixture')
+  const rim = await windows.evaluate(el => getComputedStyle(el).borderColor)
+  await windows.hover()
+  await expect.poll(() => arrow.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).f)).toBe(2)
+  await expect(windows).not.toHaveCSS('border-color', rim)
+  expect(await windows.evaluate(el => new DOMMatrix(getComputedStyle(el, '::before').transform).e)).toBeGreaterThan(5)
+  await capture(page, '20-hover-fixture')
+  // Release over the link without starting a browser drag. Suppress
+  // this one navigation so we can observe the release transition.
+  await windows.evaluate(el => el.addEventListener('click', e => e.preventDefault(), { once: true }))
+  await page.mouse.down()
+  await expect.poll(() => windows.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)).toBeCloseTo(0.985, 3)
+  await page.mouse.up()
+  await expect(windows).toHaveCSS('transform', 'none')
+
+  await page.goto('./#features')
+  const lines = page.locator('.measure > details > summary')
+  for (const i of [0, 1]) {
+    const row = lines.nth(i)
+    await row.hover()
+    await expect.poll(() => row.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('1')
+    await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))))
+    await capture(page, i ? '22-bands-hover' : '21-width-hover')
+    await row.click()
+    await settledPanels(page)
+    await page.mouse.move(10, 10)
+    await capture(page, i ? '24-wide-master-pointer' : '23-mono-to-stereo-pointer')
+    await row.click()
+    await settledPanels(page)
+  }
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
+  await page.goto('./#download')
+  await windows.hover()
+  await expect(arrow).toHaveCSS('transform', 'none')
+  await expect(windows).toHaveCSS('transition-duration', '0s')
+  await windows.press('Enter')
+  await expect(page).toHaveURL(fixtures[1].Windows!)
 })

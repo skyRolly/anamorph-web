@@ -1,7 +1,5 @@
 // These build-time SVGs keep the first paint and the unpinned story
 // independent of canvas, JavaScript and the reference directory.
-import { b0, type Rim } from './geometry.ts'
-import { example } from './study.ts'
 
 function svg(viewBox: string, content: string) {
   return `<svg class="still" aria-hidden="true" viewBox="${viewBox}" fill="none">${content}</svg>`
@@ -38,48 +36,6 @@ const stereo = svg('-407 -297 814 594', horizon('two', 297,
    <stop offset="1" stop-color="#adddff"/>`) +
    '<use x="-110" href="#two"/><use x="-110" href="#two" transform="rotate(180)"/>')
 
-function d(p: Rim) {
-  return `M${p[0]} C${p.slice(1, 4).join(' ')} C${p.slice(4).join(' ')}`
-}
-
-const mark = svg('0 0 1024 1024',
-  `<defs>
-    <linearGradient id="arc" x2="0" y2="1">
-      <stop stop-color="#0b1826" stop-opacity="0"/><stop offset=".25" stop-color="#88daff"/>
-      <stop offset=".5" stop-color="#fff"/><stop offset=".75" stop-color="#88daff"/>
-      <stop offset="1" stop-color="#0b1826" stop-opacity="0"/>
-    </linearGradient>
-    <path id="mark" d="${d(b0.left)}${d(b0.right)}" stroke="url(#arc)"/>
-    <radialGradient id="source">
-      <stop stop-color="white"/><stop offset=".18" stop-color="#7fe4ff" stop-opacity=".67"/>
-      <stop offset="1" stop-color="#35bdff" stop-opacity="0"/>
-    </radialGradient>
-  </defs>` + [92, 58, 35, 21, 13, 8, 5, 2.4].map((width, i) =>
-    `<use href="#mark" stroke-width="${width}" opacity="${[0.018, 0.025, 0.04, 0.05, 0.08, 0.1, 0.2, 1][i]}"/>`).join('') +
-  `<g transform="translate(${b0.flare.join(' ')})" fill="url(#source)">
-    <ellipse rx="161" ry="89" opacity=".64"/><ellipse rx="225" ry="4"/><circle r="14"/>
-  </g>`)
-
-function staticScope() {
-  // Subsample the entire stereo example for a compact, silent still.
-  const points = example().filter((_, i) => i % 5 === 0)
-    .map(([x, y]) => `M${Math.round(x * 200)} ${Math.round(y * 200)}h0`).join('')
-  return svg('-225 -225 450 450', `<defs>
-    <linearGradient id="signal">
-      <stop stop-color="#35d0c0"/><stop offset=".5" stop-color="#5aa6ff"/><stop offset="1" stop-color="#35d0c0"/>
-    </linearGradient>
-    </defs>
-    <g stroke="#243c58">
-      <circle r="200"/><circle r="132"/><circle r="66"/>
-      <path d="M0 -200V200M-200 0H200M-141 -141L141 141M141 -141L-141 141"/>
-    </g>
-    <g fill="#aabfcd" font-size="15" text-anchor="middle">
-      <text y="-212">M</text><text x="-155" y="-151">L</text><text x="155" y="-151">R</text>
-    </g>
-    <path d="${points}" stroke="url(#signal)" stroke-linecap="round" stroke-width="1.85" opacity=".8"/>`)
-}
-
 export function withStills(html: string) {
   return html.replace('<!-- mono -->', mono).replace('<!-- stereo -->', stereo)
-    .replace('<!-- mark -->', mark).replace('<!-- field -->', staticScope())
 }

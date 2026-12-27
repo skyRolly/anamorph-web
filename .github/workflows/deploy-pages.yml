@@ -165,7 +165,7 @@ jobs:
         run: node scripts/pages.ts verify 2>&1 | tee public-check.log
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Check live animation, assets, Width and navigation
+      - name: Check live reveal, artwork, download states and navigation
         shell: bash
         run: npx playwright test -c playwright.pages.config.ts --project=chromium tests/pages.spec.ts 2>&1 | tee browser.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -205,7 +205,7 @@ jobs:
             echo "## Anamorph preview"
             echo "**Deployment** $DEPLOYED · **Live verification** $VERIFIED · $STAMP"
             echo
-            echo "[Shared preview]($root) · [Width study](${root}#study) · [Features](${root}#features)"
+            echo "[Shared preview]($root) · [Downloads](${root}#download) · [Features](${root}#features)"
             echo
             echo "Branch <code>$branch</code> · [$GITHUB_SHA]($repo/commit/$GITHUB_SHA) · [Run $GITHUB_RUN_NUMBER]($repo/actions/runs/$GITHUB_RUN_ID)"
             echo

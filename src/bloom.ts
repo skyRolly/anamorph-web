@@ -1,4 +1,4 @@
-import { clamp, mix, type Rim } from './geometry.ts'
+import { clamp, ease, mix, type Ring } from './geometry.ts'
 
 // Accumulate diffuse light at quarter resolution. A floating point sum
 // avoids bands from repeatedly painting very faint gradients into 8 bits.
@@ -8,6 +8,7 @@ export class Bloom {
   private scaleX = 1
   private scaleY = 1
   private field = new Float32Array()
+  private mantle = new Float32Array()
   private pixels?: ImageData
   private kernel = new Float32Array()
 
@@ -20,13 +21,15 @@ export class Bloom {
     if (this.pixels?.width !== width || this.pixels.height !== height) {
       this.pixels = ctx.createImageData(width, height)
       this.field = new Float32Array(width * height)
+      this.mantle = new Float32Array(width * height)
       this.width = width
       this.kernel = new Float32Array(width)
     }
     this.field.fill(0)
+    this.mantle.fill(0)
   }
 
-  private spot(x: number, y: number, sigma: number, energy: number) {
+  private spot(x: number, y: number, sigma: number, energy: number, field: Float32Array) {
     const r = sigma * 3
     const first = Math.max(0, Math.floor(x - r))
     const last = Math.min(this.width, Math.ceil(x + r))
@@ -36,42 +39,51 @@ export class Bloom {
     for (let j = Math.max(0, Math.floor(y - r)); j < bottom; j++) {
       const gain = energy * Math.exp(scale * (j - y) ** 2)
       const row = j * this.width
-      for (let i = first; i < last; i++) this.field[row + i] += gain * this.kernel[i]
+      for (let i = first; i < last; i++) field[row + i] += gain * this.kernel[i]
     }
   }
 
-  add(rim: Rim, exposure: number[], scale: number) {
+  add(ring: Ring, exposure: (angle: number) => number, scale: number, focus: number, open: number) {
     const density = (this.scaleX + this.scaleY) / 2
-    const length = (rim[6][1] - rim[0][1]) * Math.PI / 2
-    for (const [blur, power] of [[6, 20], [18, 13], [51, 10]]) {
+    const { radius } = ring
+    // Keep the broad haze on the concave shoulder as the slit opens.
+    for (const [blur, power, shift, pearl] of [
+      [6, mix(20, 23, focus), 0],
+      [18, mix(13, 16, focus), -7 * open],
+      [51, mix(10, 17, focus) + 10 * open, -42 * open],
+      [9, 41 * open, -7, 1],
+    ]) {
+      if (!power) continue
       const sigma = Math.max(1.1, blur * scale * density)
-      const count = Math.ceil(length * density / sigma)
+      const span = open > 0 ? ring.bottom - ring.top : 2 * Math.PI
+      const count = Math.ceil(span * radius * density / sigma)
       for (let i = 0; i < count; i++) {
-        const progress = (i + 0.5) / count
-        const k = progress < 0.5 ? 0 : 3
-        const t = progress * 2 - (k ? 1 : 0)
-        const s = 1 - t
-        const at = (axis: 0 | 1) => s ** 3 * rim[k][axis] + 3 * s * s * t * rim[k + 1][axis]
-          + 3 * s * t * t * rim[k + 2][axis] + t ** 3 * rim[k + 3][axis]
-        const index = Math.floor(progress * 12)
-        const intensity = mix(exposure[index], exposure[index + 1], progress * 12 - index)
-        this.spot(at(0) * this.scaleX - 0.5, at(1) * this.scaleY - 0.5, sigma, 0.399 * power * intensity)
+        const u = (i + 0.5) / count
+        const facing = open > 0 ? ring.facing(u < 0.5 ? 0 : 1, u * 2 % 1) : null
+        const angle = facing ? facing.angle : (u - 0.5) * span
+        const fade = pearl ? ease(0.05, 0.55, Math.abs(angle)) : open * 0.75 * ease(0.29, 0.94, Math.abs(angle))
+        const energy = exposure(angle) * (1 - fade)
+        if (!energy) continue
+        const [cx, cy] = facing ? facing.point : ring.point(angle)
+        const x = cx + ring.sign * Math.cos(angle) * shift * scale
+        const y = cy + Math.sin(angle) * shift * scale
+        this.spot(x * this.scaleX - 0.5, y * this.scaleY - 0.5, sigma, 0.399 * power * energy, pearl ? this.mantle : this.field)
       }
     }
   }
 
-  paint(ctx: CanvasRenderingContext2D, fit: number) {
+  paint(ctx: CanvasRenderingContext2D, focus: number) {
     if (!this.pixels) return
     const pixels = this.pixels.data
-    const red = mix(15, 39, fit)
-    const green = mix(228, 197, fit)
-    const blue = mix(255, 237, fit)
+    const red = mix(15, 11, focus)
+    const green = mix(228, 209, focus)
     for (let i = 0; i < this.field.length; i++) {
-      const value = this.field[i]
-      pixels[4 * i] = red
+      const base = this.field[i] * 1.12, mantle = this.mantle[i]
+      const sum = base + mantle
+      pixels[4 * i] = mantle ? (red * base + 160 * mantle) / sum : red
       pixels[4 * i + 1] = green
-      pixels[4 * i + 2] = blue
-      pixels[4 * i + 3] = clamp(value * 1.12, 0, 255)
+      pixels[4 * i + 2] = 255
+      pixels[4 * i + 3] = clamp(sum, 0, 255)
     }
     ctx.putImageData(this.pixels, 0, 0)
   }
