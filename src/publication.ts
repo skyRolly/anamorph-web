@@ -1,3 +1,5 @@
+import { faApple, faWindows, faLinux } from '@fortawesome/free-brands-svg-icons'
+import { initialPreset, presets, sources } from './demo/catalog.ts'
 import { platforms, type Release } from './release.ts'
 
 function escape(value: string) {
@@ -17,20 +19,37 @@ function link(label: string, href: string) {
   return `<a href="${destination(href)}">${escape(label)}</a>`
 }
 
+const icons = { macOS: faApple, Windows: faWindows, Linux: faLinux }
+
 function installers(urls: Release['downloads']) {
-  const missing = platforms.filter(platform => urls[platform] === undefined)
   const controls = platforms.map(platform => {
-    const href = urls[platform]
-    const attrs = `class="installer" aria-label="Download Anamorph for ${platform}"`
-    const content = `${platform}<svg aria-hidden="true" width="19" height="22" viewBox="0 0 20 22">
-      <path d="M10 1v14m-7-7 7 7 7-7M1 17v3h18v-3"/></svg>`
-    return href === undefined
-      ? `<button type="button" ${attrs} disabled aria-describedby="availability">${content}</button>`
-      : `<a ${attrs} href="${destination(href)}">${content}</a>`
+    const url = urls[platform]
+    const href = url === undefined ? `#formats-${platform}` : destination(url)
+    const label = url === undefined ? `${platform} formats` : `Download Anamorph for ${platform}`
+    const [width, height, , , path] = icons[platform].icon
+    return `<a class="installer" aria-label="${label}" href="${href}">
+      <svg class="os" aria-hidden="true" width="22" height="22" viewBox="0 0 ${width} ${height}"><path d="${path}"/></svg>
+      ${platform}
+      <svg class="download-arrow" aria-hidden="true" width="19" height="22" viewBox="0 0 20 22">
+        <path d="M10 1v14m-7-7 7 7 7-7M1 17v3h18v-3"/></svg>
+    </a>`
   })
-  const notice = missing.length === platforms.length ? 'Downloads are unavailable in this preview.'
-    : missing.map(platform => `${platform} is unavailable in this preview.`).join(' ')
-  return `<div class="platforms">${controls.join('')}</div>` + (notice ? `<p id="availability">${notice}</p>` : '')
+  return `<div class="platforms">${controls.join('')}</div>`
+}
+
+function transport(name: string) {
+  const options = Object.entries(sources).map(([key, label]) => `<option value="${key}">${label}</option>`)
+  return `<button type="button" class="play" aria-label="Play ${name}"></button>
+    <label class="choice"><span class="sr-only">${name} source</span>
+      <select class="source">${options.join('')}</select>
+    </label>`
+}
+
+function presetButtons() {
+  return presets.map((name, i) => `<label>
+    <input type="radio" value="${i}" name="preset"${i === initialPreset ? ' checked' : ''}>
+    <span>${name}</span>
+  </label>`).join('')
 }
 
 function productViews(captures: Release['captures']) {
@@ -60,9 +79,15 @@ export function withRelease(html: string, data: Release) {
   const version = data.version ? `<span>${escape(data.version)}</span>` : ''
   const links = Object.entries(data.links).map(([label, href]) => link(label, href)).join('')
   const formats = data.formats.map(({ system, formats }) =>
-    `<div><dt>${escape(system)}</dt><dd>${escape(formats)}` +
-    (system === 'Linux' && data.formatNote ? `<p>${escape(data.formatNote)}</p>` : '') + '</dd></div>').join('')
+    `<div id="formats-${escape(system)}" tabindex="-1"><dt>${escape(system)}</dt><dd>${escape(formats)}</dd></div>`).join('')
+  const options = presets.map((name, i) =>
+    `<option value="${i}"${i === initialPreset ? ' selected' : ''}>${name}</option>`)
   return html
+    .replace('<!-- bands-player -->', () => transport('multiband'))
+    .replace('<!-- scope-player -->', () => transport('vectorscope'))
+    .replace('<!-- compare-player -->', () => transport('comparison'))
+    .replace('<!-- scope-presets -->', () => options.join(''))
+    .replace('<!-- presets -->', presetButtons)
     .replace('<!-- downloads -->', () => installers(data.downloads))
     .replace('<!-- version -->', () => version)
     .replace('<!-- links -->', () => links)

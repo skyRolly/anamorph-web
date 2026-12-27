@@ -6,7 +6,7 @@ import { disclosures } from './disclosures.ts'
 const select = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const opening = select('.opening')
 const stage = select('.stage')
-const canvas = document.querySelector('canvas')!
+const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas')!
 const image = document.querySelector<HTMLImageElement>('.icon')!
 const header = select('.masthead')
 const stack = select('.stack')
@@ -32,7 +32,9 @@ function measure() {
   const box = select('.icon-slot').getBoundingClientRect()
   const slot = { x: box.left + box.width / 2 - left, y: box.top + box.height / 2 - stageTop, size: box.width }
   const geometry = layout({ width, height, headerBottom, captionTop, titleHeight, slot, nameTop: name.offsetTop })
-  const fits = geometry.mono >= 86 && geometry.plane >= 154 && geometry.framed >= slot.size &&
+  // Short landscape layouts need the normal-flow stills even when the
+  // compact platform row alone would fit in a pinned stage.
+  const fits = height > 320 && geometry.mono >= 86 && geometry.plane >= 154 && geometry.framed >= slot.size &&
     copy.mono.scrollWidth <= geometry.mono * 1.43 && copy.stereo.scrollWidth <= geometry.stereo * 1.18 &&
     headerBottom < slot.y - slot.size / 2 && stack.offsetTop + stack.offsetHeight + 12 <= height
   return { fits, width, height, top: top + window.scrollY, travel: total - height, geometry }
@@ -184,7 +186,28 @@ function start(ctx: CanvasRenderingContext2D, glow: CanvasRenderingContext2D) {
   render()
 }
 
+// Let the browser own fragment targets, keyboard focus and history. Smooth only
+// explicit jumps, leaving scroll scrubbing, history and restored hashes alone.
+for (const link of document.querySelectorAll('.jump')) {
+  link.addEventListener('click', () => {
+    if (still.matches) return
+    document.documentElement.style.scrollBehavior = 'smooth'
+    requestAnimationFrame(() => { document.documentElement.style.scrollBehavior = '' })
+  })
+}
+
 disclosures(still)
+const demoRows = document.querySelectorAll<HTMLDetailsElement>('details:has([data-demo])')
+function loadDemos() {
+  if (![...demoRows].some(row => row.open)) return
+  for (const row of demoRows) row.removeEventListener('toggle', loadDemos)
+  import('./demo/index.ts').then(module => module.mount(still)).catch(error => {
+    console.warn('The audio demonstrations could not be loaded.', error)
+  })
+}
+for (const row of demoRows) row.addEventListener('toggle', loadDemos)
+loadDemos()
+
 if ('IntersectionObserver' in window) {
   const footer = select('footer')
   footer.classList.add('waiting')

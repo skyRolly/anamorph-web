@@ -11,9 +11,7 @@ export interface Release {
   downloads: Partial<Record<Platform, PublicURL>>
   links: Partial<Record<'Manual' | 'Support' | 'Privacy' | 'Legal', PublicURL>>
   captures: { simple?: Capture, advanced?: Capture } | null
-  audio: { dry: string, wet: string } | null
-  formats: { system: string, formats: string }[]
-  formatNote: string | null
+  formats: { system: Platform, formats: string }[]
   formatsConfirmed: boolean
 }
 
@@ -23,12 +21,10 @@ export const release: Release = {
   downloads: {},
   links: {},
   captures: null,
-  audio: null,
   formats: [
     { system: 'macOS', formats: 'VST3 / AU / Standalone' },
     { system: 'Windows', formats: 'VST3 / Standalone' },
-    { system: 'Linux', formats: 'VST3 / portable Standalone' },
+    { system: 'Linux', formats: 'VST3 / Standalone' },
   ],
-  formatNote: 'The Linux installer handles VST3 only.',
   formatsConfirmed: false,
 }

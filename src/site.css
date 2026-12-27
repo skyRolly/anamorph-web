@@ -6,6 +6,14 @@
   src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
 }
 
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2') format('woff2');
+}
+
 :root {
   color-scheme: dark;
   font-family: Geist, "Helvetica Neue", Arial, sans-serif;
@@ -31,7 +39,7 @@
 body, h1, h2, h3, p, dl, dd, fieldset { margin: 0 }
 [hidden] { display: none !important }
 a, button, summary, .captures label { cursor: pointer }
-input { font: inherit }
+input, select { font: inherit }
 a, button {
   display: inline-flex;
   align-items: center;
@@ -52,11 +60,33 @@ button {
 [tabindex="-1"]:focus { outline: none }
 @media (hover: hover) {
   :is(a, button:enabled, summary):hover { color: white }
-  a:hover .arrow { transform: translateY(3px) }
-  footer a:hover .arrow { transform: translateY(-3px) }
+  .jump:hover::after { transform: scaleX(1) }
+  .jump:hover .arrow { animation: travel 520ms cubic-bezier(.22,.61,.32,1) }
 }
-a:focus-visible .arrow { transform: translateY(3px) }
-footer a:focus-visible .arrow { transform: translateY(-3px) }
+.jump {
+  --direction: 1;
+  position: relative;
+}
+footer .jump { --direction: -1 }
+.jump::after {
+  content: '';
+  position: absolute;
+  bottom: 0.4rem;
+  left: 0;
+  right: 0;
+  height: 1px;
+  transform-origin: left;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #92d2e675, var(--ice));
+  transition: transform 320ms cubic-bezier(.22,.61,.32,1);
+}
+.jump:is(:focus-visible, :active)::after { transform: scaleX(1) }
+.jump:is(:focus-visible, :active) .arrow { animation: travel 520ms cubic-bezier(.22,.61,.32,1) }
+@keyframes travel {
+  35% { opacity: 0; transform: translateY(calc(9px * var(--direction))) }
+  36% { opacity: 0; transform: translateY(calc(-8px * var(--direction))) }
+  100% { opacity: 1; transform: translateY(0) }
+}
 ::selection { background: #23496a; color: white }
 
 .sr-only, .skip:not(:focus) {
@@ -116,7 +146,15 @@ footer a:focus-visible .arrow { transform: translateY(-3px) }
 }
 .signature { display: grid; align-items: center }
 .identity, .maker { grid-area: 1 / 1 }
-.maker { display: none; font-size: 1.0625rem; letter-spacing: -0.025em; color: #e3effa; font-weight: 510 }
+.wordmark {
+  font-family: "Space Grotesk", Geist, sans-serif;
+  font-size: 1.1875rem;
+  font-weight: 650;
+  letter-spacing: -0.058em;
+  color: #e3effa;
+}
+.wordmark span { font-weight: 420; letter-spacing: -0.055em; color: #b9d8ea }
+.maker { display: none }
 .motion .maker { display: block; opacity: 0 }
 .brand { font-size: 1.0625rem; letter-spacing: 0.185em; color: #e0e8ef }
 .category { font-size: 0.625rem; letter-spacing: 0.24em; font-weight: 460; color: var(--ice) }
@@ -160,7 +198,7 @@ nav { flex-wrap: wrap; column-gap: clamp(1rem, 2.5vw, 3.25rem); color: #c3cdd8; 
               linear-gradient(to right, transparent 5%, black 28% 72%, transparent 95%);
   mask-composite: intersect;
 }
-canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100% }
+.stage canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100% }
 .words, .conclusion, .section-head h2, .feature {
   font-weight: 264;
   letter-spacing: -0.037em;
@@ -338,12 +376,12 @@ h1 {
   line-height: 1.4;
   letter-spacing: 0.012em;
 }
-.actions { margin-top: 6svh }
+.actions { margin-top: 6svh; container-type: inline-size }
 .actions:not([inert]) { pointer-events: auto }
 .platforms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem }
 .installer {
   display: flex;
-  justify-content: space-between;
+  justify-content: start;
   min-height: clamp(3.5rem, 7.12svh, 4rem);
   gap: 0.5rem;
   position: relative;
@@ -366,7 +404,9 @@ h1 {
   height: 1px;
   background: linear-gradient(90deg, transparent, #9adaec91, transparent);
 }
-.installer svg {
+.os { flex: none; fill: currentColor; margin-right: 0.25rem }
+.download-arrow {
+  margin-left: auto;
   fill: none;
   flex: none;
   stroke: currentColor;
@@ -375,25 +415,15 @@ h1 {
   stroke-linejoin: round;
   color: #c3ddea;
 }
-.installer:disabled {
-  color: #b8c8d2;
-  border-color: #2c4151;
-  background: linear-gradient(142deg, #122332, transparent 61%), #09121e;
-  opacity: 1;
-  cursor: default;
-}
-.installer:disabled svg { color: #96acbf }
-.installer:disabled::before { opacity: 0.5 }
-#availability { font-size: 0.875rem; color: var(--dim); margin-top: clamp(0.75rem, 3svh, 1.75rem) }
 a.installer { transition: border-color 180ms, box-shadow 180ms, transform 180ms }
 a.installer::before, a.installer svg { transition: transform 190ms, color 190ms, filter 190ms }
 a.installer:focus-visible { border-color: #78abbd; box-shadow: 0 4px 32px #4bcefc1f }
 a.installer:focus-visible::before { transform: translateX(75%); filter: brightness(1.6) }
-a.installer:focus-visible svg { transform: translateY(2px); color: #8fe4fa }
+a.installer:focus-visible .download-arrow { transform: translateY(2px); color: #8fe4fa }
 @media (hover: hover) {
   a.installer:hover { border-color: #78abbd; box-shadow: 0 4px 32px #4bcefc1f }
   a.installer:hover::before { transform: translateX(75%); filter: brightness(1.6) }
-  a.installer:hover svg { transform: translateY(2px); color: #8fe4fa }
+  a.installer:hover .download-arrow { transform: translateY(2px); color: #8fe4fa }
 }
 a.installer:active { transform: scale(0.985); transition-duration: 90ms }
 
@@ -408,7 +438,6 @@ a.installer:active { transform: scale(0.985); transition-duration: 90ms }
   .actions { margin-top: 5.45svh }
   .platforms { grid-template-columns: 1fr; gap: clamp(0.625rem, 1.42svh, 0.75rem) }
   .installer { padding-inline: 1.375rem; min-height: clamp(3.5rem, 7.6svh, 4rem) }
-  #availability { font-size: 0.8125rem }
 }
 
 @media (max-height: 45rem) {
@@ -417,7 +446,6 @@ a.installer:active { transform: scale(0.985); transition-duration: 90ms }
   h1 { margin-top: 1.75svh }
   .motto { margin-top: 1svh }
   .actions { margin-top: 4svh }
-  #availability { margin-top: 1rem }
 }
 @media (max-height: 31rem) {
   .product { padding-top: max(1.75rem, env(safe-area-inset-top)) }
@@ -426,7 +454,6 @@ a.installer:active { transform: scale(0.985); transition-duration: 90ms }
   h1 { font-size: 2.75rem; margin-top: 0.4rem }
   .motto { font-size: 1rem }
   .installer { min-height: 3.25rem }
-  #availability { margin-top: 0.675rem }
 }
 @media (min-width: 34rem) and (max-height: 31rem) {
   .product, .motion .product { padding-inline: var(--left) var(--right) }
@@ -434,8 +461,13 @@ a.installer:active { transform: scale(0.985); transition-duration: 90ms }
   .platforms { grid-template-columns: repeat(3, minmax(0, 1fr)) }
   .installer { padding-inline: 0.875rem; font-size: 1rem }
 }
+/* Text zoom can outgrow the three-column row even on landscape screens. */
+@container (width < 31rem) {
+  .platforms { grid-template-columns: 1fr }
+  .installer { padding-inline: min(1.375rem, 8cqi); gap: min(0.5rem, 3cqi) }
+}
 
-/* One type grid, from the index through the selected factory values. */
+/* The index and open disclosures share a left edge. */
 .measure {
   width: min(100% - var(--left) - var(--right), 73rem);
   margin-inline: auto;
@@ -520,64 +552,45 @@ details[open]:not(.closing) > summary::before, summary:focus-visible::before { o
 }
 .detail {
   margin-left: var(--index);
+  margin-left: round(nearest, var(--index), 1px);
   padding: 0 0 2.875rem;
   color: #b9ccdd;
   font-size: 1.0625rem;
   line-height: 1.63;
   font-weight: 380;
 }
-.detail p { text-wrap: pretty }
+.detail p { text-wrap: pretty; max-width: 75ch }
 .description-grid {
   display: grid;
   grid-template-columns: 44.42% 1fr;
 }
-.description-grid > p { padding-right: 17%; padding-top: 0.25rem }
-.example { display: grid; align-items: start; grid-template-columns: 43.56% 1fr }
-.example p { padding: 0.5rem 0.75rem 0 0; font-size: 1.375rem; letter-spacing: -0.025em; color: #e4eff8 }
-.example span {
-  display: block;
-  color: #9dc9de;
-  margin-bottom: 0.55rem;
-  font-size: 0.6875rem;
-  letter-spacing: 0.155em;
-  font-weight: 535;
+.detail p + p { margin-top: 0.875rem }
+.description-grid > :first-child { padding-right: 15%; padding-top: 0.25rem }
+.methods h3 {
+  font-size: 0.75rem;
+  color: var(--ice);
+  font-weight: 530;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
+  margin: 0.375rem 0 0.875rem;
 }
-.example dl { font-size: 0.9375rem }
-.example dl div {
-  border-top: 1px solid #182431;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  min-height: 2.5rem;
-  padding-block: 0.3125rem;
-}
-.example dd { color: #eff9ff; font-weight: 490; font-variant-numeric: tabular-nums; margin-left: auto }
-.algorithms {
-  margin-top: 2rem;
+.algorithms { font-size: 1rem; line-height: 1.55 }
+.algorithms div {
   display: grid;
-  grid-template-columns: 44.42% 1fr;
-  row-gap: 1.375rem;
-  font-size: 1rem;
+  grid-template-columns: minmax(8rem, 29%) 1fr;
+  padding-block: 0.9rem;
+  border-top: 1px solid var(--hairline);
 }
-.algorithms div { max-width: 48ch }
-.algorithms div:nth-child(odd) { padding-right: 17% }
-.algorithms dt { font-weight: 500; color: #e2eef8; margin-bottom: 0.25rem }
-.prose { max-width: 67ch }
-.prose > * + * { margin-top: 1.125rem }
-.settings { margin-top: 1.625rem }
-.settings summary { grid-template-columns: auto 1.25rem; min-height: 3rem; padding: 0.75rem 0; font-size: 1.125rem }
-.settings summary::after { width: 0.875rem; height: 0.875rem }
-.settings p { padding-top: 0.625rem }
+.algorithms dt { color: #eff9ff; font-weight: 470 }
 
 .formats { margin-top: 4.25rem; display: grid; grid-template-columns: 24.23% 1fr }
 .formats h3 { font-size: 1.25rem; font-weight: 390; color: #ebf1fa; line-height: 1.25; letter-spacing: -0.025em }
 .formats dl { display: grid; grid-template-columns: 32.3% 32.3% 1fr; font-size: 0.9375rem }
 .formats dt { font-weight: 480; color: #dcecf6; margin-bottom: 0.5rem }
+.formats dl div { scroll-margin-block: 20svh }
+.formats dl div:target dt { color: var(--side) }
+.formats dl div:target dd { color: var(--ink) }
 .formats dd, footer { color: var(--secondary) }
-.formats p { margin-top: 0.5rem; color: var(--dim); font-size: 0.8125rem }
 footer {
   position: relative;
   isolation: isolate;
@@ -594,7 +607,6 @@ footer .measure {
   gap: 1rem;
 }
 footer .measure > div { flex-wrap: wrap; gap: 1.5rem }
-.credit { font-size: 1.125rem; color: #e3effa; letter-spacing: -0.02em; font-weight: 535 }
 footer::before, footer::after {
   position: absolute;
   z-index: -1;
@@ -648,18 +660,17 @@ footer.waiting::before, footer.waiting::after { opacity: 0 }
   .summary { grid-area: 2 / 2; padding: 0; font-size: 0.875rem; line-height: 1.4 }
   .detail { font-size: 0.975rem; padding-bottom: 2rem }
   .description-grid { display: block }
-  .description-grid > p { max-width: 64ch; padding-right: 0 }
-  .example { margin-top: 1.375rem }
+  .description-grid > :first-child { max-width: 64ch; padding-right: 0 }
+  .methods { margin-top: 1.5rem }
   .algorithms { font-size: inherit }
+  .wordmark { font-size: 1.0625rem }
   .formats { margin-top: 2.375rem; display: block }
   .formats dl { display: grid; grid-template-columns: 1fr; margin-top: 1.5rem; font-size: 0.875rem; gap: 0.75rem }
   .formats dl div { display: grid; grid-template-columns: minmax(5rem, 30%) 1fr }
   .formats dt { margin: 0 }
-  .formats p { font-size: 0.75rem; margin-top: 0.875rem }
   footer { padding-block: 3.55rem calc(3.625rem + env(safe-area-inset-bottom)); font-size: 0.875rem }
   footer::before { background: radial-gradient(ellipse 74% 62% at 50% calc(100% - 3.5rem), #0d2436, transparent) }
   footer::after { top: calc(100% - 3.5rem); width: 180vw }
-  .credit { font-size: 0.9375rem }
 }
 @media (41rem < width <= 58rem) and (min-height: 56rem) {
   #features { padding-top: max(6.6svh, env(safe-area-inset-top)) }
@@ -673,18 +684,15 @@ footer.waiting::before, footer.waiting::after { opacity: 0 }
 }
 @media (max-width: 41rem) {
   .feature { font-size: clamp(1.125rem, 5.25vw, 1.375rem) }
-  .example, .algorithms { display: block }
-  .example p { padding: 0 0 1rem; font-size: 1.25rem }
-  .example dl { font-size: 0.875rem }
-  .algorithms div:nth-child(odd) { padding-right: 0 }
-  .algorithms div + div { margin-top: 1rem }
+  .algorithms div { display: block }
+  .algorithms dt { margin-bottom: 0.3rem }
 }
 @media (max-width: 22rem) {
   .formats dl div { grid-template-columns: 1fr; gap: 0.125rem }
   .section-head { margin-bottom: 1rem }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important }
+  *, *::before, *::after { transition: none !important; animation: none !important }
   a.installer:is(:active, :hover, :focus-visible), a.installer:is(:hover, :focus-visible)::before,
   a:is(:hover, :focus-visible) svg { transform: none !important }
   footer.waiting::before, footer.waiting::after { opacity: 1 }

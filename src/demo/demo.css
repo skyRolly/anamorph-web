@@ -1,0 +1,267 @@
+.demo {
+  margin-top: 1.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.demo [role="status"]:not(:empty) {
+  display: block;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: #e4b69a;
+}
+[data-demo="bands"] { max-width: 56.75rem }
+.multiband {
+  padding: 0 2px 2px;
+  color: #8b94a3;
+  background: #12151a;
+  border-radius: 10px 10px 6px 6px;
+  font: 10px Arial, sans-serif;
+}
+.module-head {
+  display: flex;
+  height: 20px;
+  align-items: center;
+  justify-content: space-between;
+  text-transform: uppercase;
+  padding: 0 6px 2px 11px;
+  letter-spacing: 2px;
+}
+.power {
+  position: relative;
+  justify-content: flex-start;
+  min-height: 44px;
+  font-size: 11px;
+  gap: 6px;
+  margin-top: -24px;
+  padding: 24px 0 0;
+  transition: color 150ms;
+}
+.power::before {
+  content: '';
+  width: 24px;
+  height: 14px;
+  border-radius: 9px;
+  background: linear-gradient(#272e39, #181d24);
+  box-shadow: inset 0 0 0 1px #2c3741;
+}
+.power::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #d7dde6;
+  position: absolute;
+  left: 2px;
+  transition: transform 150ms, background 150ms;
+}
+.power[aria-checked=true]::before {
+  background: linear-gradient(#27a79e, #3ee7d5);
+  box-shadow: 0 0 3px #35d0c055, inset 0 1px 1px #ffffff66;
+}
+.power[aria-checked=true]::after { transform: translateX(10px); background: #0e1014 }
+.plot {
+  position: relative;
+  height: 144px;
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.plot canvas, .seek canvas { display: block; width: 100%; height: 100% }
+.plot .control {
+  position: absolute;
+  min-height: 0;
+  min-width: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  transform: translate(-50%, -50%);
+  cursor: inherit;
+  outline-offset: -2px;
+}
+.plot .frequency {
+  width: 56px;
+  height: 21px;
+  position: absolute;
+  z-index: 1;
+  bottom: 4px;
+  font: 10px Arial, sans-serif;
+  border: 1px solid var(--side);
+  outline: none;
+  text-align: center;
+  color: var(--ink);
+  background: #161a21;
+  padding: 1px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.frequency::selection { background: #35d0c066 }
+.scope {
+  display: block;
+  width: min(100%, 442px);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.scope-grid { align-items: center }
+.scope-grid:not(:has(.scope:not([hidden]))) { display: block }
+.scope-grid:not(:has(.scope:not([hidden]))) > div { padding-right: 0 }
+
+.transport {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  color: #e5f0f9;
+}
+[data-demo="bands"] .transport { margin-top: 1rem }
+.play {
+  border-radius: 50%;
+  border: 1px solid #417186;
+  background: #122634;
+  color: #c1eefa;
+  transition: background 160ms, border-color 160ms;
+}
+.play::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border: solid transparent;
+  border-width: 7px 0 7px 11px;
+  border-left-color: currentColor;
+  margin-left: 3px;
+}
+.play.playing {
+  border-color: var(--side);
+  color: var(--side);
+}
+.play.playing::before {
+  margin-left: 0;
+  width: 11px;
+  height: 13px;
+  border: solid currentColor;
+  border-width: 0 3px;
+}
+[aria-busy=true] .play { border-style: dashed }
+.choice {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.choice select {
+  appearance: none;
+  cursor: pointer;
+  padding: 0 1.875rem 0 0.125rem;
+  color: inherit;
+  background: var(--field);
+  border: none;
+  border-bottom: 1px solid #354856;
+  border-radius: 0;
+  min-height: 44px;
+  max-width: 100%;
+}
+.choice::after {
+  content: '';
+  width: 0.46rem;
+  height: 0.46rem;
+  position: absolute;
+  right: 0.375rem;
+  top: calc(50% - 0.35rem);
+  transform: rotate(45deg);
+  border: solid var(--ice);
+  border-width: 0 1px 1px 0;
+  pointer-events: none;
+}
+.bypass {
+  font-size: 0.875rem;
+  padding-inline: 0.875rem;
+  border: 1px solid #334454;
+  border-radius: 2rem;
+  color: #b6c9db;
+}
+.bypass[aria-pressed=true] { color: #ffda99; border-color: #ad8357; background: #2e241a }
+.seek {
+  flex: 1 1 11rem;
+  min-width: 0;
+  position: relative;
+  display: block;
+  height: 44px;
+  margin-inline: 0.5rem;
+}
+.seek input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  background: linear-gradient(90deg, #35d0c01a var(--head, 0%), transparent 0%);
+}
+.seek input::-webkit-slider-thumb { appearance: none; width: 2px; height: 44px; background: var(--side) }
+.seek input::-moz-range-thumb { width: 2px; height: 44px; background: var(--side); border: 0 }
+.presets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  min-inline-size: 0;
+  border: none;
+}
+.presets label { position: relative; display: flex; min-width: 0 }
+.presets input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.presets span {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  width: 100%;
+  text-align: center;
+  padding: 0.5rem;
+  background: #09131e;
+  border: 1px solid #213343;
+  border-radius: 0.5rem;
+  transition: background 160ms, color 160ms, border-color 160ms;
+}
+.presets input:focus-visible + span { outline: 2px solid var(--side); outline-offset: 2px }
+.presets input:checked + span {
+  border-color: #3aa89c;
+  background: #0c2e32;
+  color: #9dfff2;
+}
+@media (hover: hover) {
+  .presets label:hover span, .play:hover, .bypass:hover { border-color: #669eb3; background-color: #112433 }
+  .choice:hover select { border-color: var(--ice) }
+}
+@media (max-width: 58rem) {
+  .scope { margin-top: 1.5rem }
+  .presets { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .demo { margin-top: 1.25rem }
+}
+@media (max-width: 41rem) {
+  .detail:has(.demo) { margin-left: 0 }
+  .plot { height: 158px }
+  .transport { gap: 0.5rem }
+  .choice select { font-size: 1rem; padding-right: 1.25rem }
+  .seek { flex-basis: 100%; order: 3; margin: 0.625rem 0 0 }
+  .bypass { margin-left: auto; padding-inline: 0.75rem }
+  .presets { font-size: 0.875rem; margin-top: 1rem }
+}
+@media (pointer: coarse) {
+  .module-head { height: 44px }
+  .power { font-size: 13px; margin: 0; padding: 0 4px }
+  .power::after { left: 6px }
+  .plot .frequency { font-size: 16px; height: 28px }
+}
+@media (forced-colors: active) {
+  .presets input:checked + span { outline: 2px solid Highlight }
+}

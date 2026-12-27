@@ -87,7 +87,7 @@ async function compareMark(page: Page, density: number, at: number) {
   // Independently scale the unmodified, verified PNG into an identical
   // backing store. The centerlines below come from the supplied JSON.
   const original = await page.evaluate(({ x, endY, plane }) => {
-    const stage = document.querySelector('canvas')!
+    const stage = document.querySelector<HTMLCanvasElement>('.stage canvas')!
     const ctx = document.createElement('canvas').getContext('2d')!
     ctx.canvas.width = stage.width
     ctx.canvas.height = stage.height
@@ -96,7 +96,7 @@ async function compareMark(page: Page, density: number, at: number) {
     return ctx.canvas.toDataURL().split(',')[1]
   }, { x, endY, plane })
   const canonical = pixels(Buffer.from(original, 'base64'), await page.evaluate(() =>
-    document.querySelector('canvas')!.width / innerWidth))
+    document.querySelector<HTMLCanvasElement>('.stage canvas')!.width / innerWidth))
   const scale = plane / 1024
   const offsets: number[] = [], widths: number[] = [], samples: number[] = []
   for (const side of Object.values(master.curves)) {
@@ -177,7 +177,7 @@ test('fast jumps, reversal and restoration keep the same points, source, scale a
   for (const p of [...samples, ...samples.toReversed()]) {
     await move(page, p)
     frames.push(await page.evaluate(() => JSON.stringify([
-      document.querySelector('canvas')!.toDataURL(),
+      document.querySelector<HTMLCanvasElement>('.stage canvas')!.toDataURL(),
       ...Array.from(document.querySelectorAll('.product *, .words, .description, .conclusion, .identity, .maker'),
         n => [getComputedStyle(n).opacity, getComputedStyle(n).transform]),
     ])))
@@ -208,7 +208,7 @@ test('clearance keeps the bright rim out of the words and the icon above the tit
     for (const p of [0.15, 0.167, 0.175, 0.32, 0.36, 0.37, 0.38, 0.51, 0.588, 0.612, 0.645, 0.675, 0.735, 0.855, 0.87, 0.885, 0.91, 1]) {
       await move(page, p)
       const result = await page.evaluate(() => {
-        const ctx = document.querySelector('canvas')!.getContext('2d')!
+        const ctx = document.querySelector<HTMLCanvasElement>('.stage canvas')!.getContext('2d')!
         let max = 0
         for (const el of document.querySelectorAll('.words, .identity, nav, .conclusion, .caption')) {
           if (Number(getComputedStyle(el).opacity) < 0.01) continue

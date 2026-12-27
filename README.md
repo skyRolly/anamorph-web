@@ -1,6 +1,6 @@
 # Anamorph
 
-A web page of RollyTech’s stereo imaging plug-in. Native scrolling moves from Mono and Stereo to two open arcs, the approved B0 icon and three platform controls. The Features index uses text, factory settings and native disclosures.
+The website for RollyTech’s stereo imaging plug-in. Native scrolling moves from Mono and Stereo to two open arcs, the approved B0 icon and three platform controls. Four native disclosures cover the algorithms, interactive Multiband editor, live vectorscope and factory preset audition.
 
 [Shared preview](https://skyrolly.github.io/anamorph-web/) · [Downloads](https://skyrolly.github.io/anamorph-web/#download) · [Features](https://skyrolly.github.io/anamorph-web/#features) · [Reveal brief](reference/reveal/IMPLEMENTATION.md)
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Open the address printed by Vite. For the static build, run `npm run build` followed by `npm run preview`. The usual ports are 5173 and 4173. Try the `#download`, `#features` and `#top` fragments directly, on refresh and through browser history. Vite’s `base: './'` keeps all assets relative to the project directory. Geist Latin and its OFL license are included locally.
+Open the address printed by Vite. For the static build, run `npm run build` followed by `npm run preview`. The usual ports are 5173 and 4173. Try the `#download`, `#features` and `#top` fragments directly, on refresh and through browser history. Vite’s `base: './'` keeps all assets relative to the project directory. The page serves Geist and Space Grotesk locally. The RollyTech wordmark uses two weights of Space Grotesk. The three OS icons use inline paths from [Font Awesome Free](https://fontawesome.com/license/free). See the [icon credits](public/FontAwesome-NOTICE.txt) and the [Geist](public/Geist-LICENSE.txt) and [Space Grotesk](public/SpaceGrotesk-LICENSE.txt) licenses.
 
 ## Test and inspect
 
@@ -26,29 +26,59 @@ npm run test:browsers
 npm run review
 ```
 
-- The reference check covers the supplied study. The Node suite exercises the production geometry in both directions at over 500 positions per layout, including the mask boundaries, single contact, 360 directions per circle, both facing halves and exact B0 registration. It also checks build-time content and the isolated stereo math.
-- `npm run test:browser` builds and tests Chromium only. `npm run test:browsers` builds and tests Chromium, Firefox and WebKit. Each uses a fresh preview of this checkout’s `dist/` on port 4173. An occupied port stops the run. Linux may need `npx playwright install --with-deps`. The suite prefers `CHROMIUM_PATH`, then `/usr/bin/chromium` if available, then Playwright Chromium. Set `WEBKIT_PATH` to use a local Playwright WebKit.
-- Browser checks include direct links, two-way scrolling, orientation, touch, keyboard, disclosure interruption and resize, 200% Chromium zoom, enlarged text, motion preferences, no scripts, unavailable or lost canvas, accessibility and local installer fixtures. Phone and tablet sizes are simulations. Check physical devices before launch.
+- The reference check covers the supplied study. The Node suite exercises the production geometry in both directions at over 500 positions per layout, including the mask boundaries, single contact, 360 directions per circle, both facing halves and exact B0 registration. It also checks the platform links, crossover projection, solo remapping, spectrum, meters and audio bank layout.
+- `npm run test:browser` builds and tests Chromium only. `npm run test:browsers` builds and tests Chromium, Firefox and WebKit. Each uses a fresh preview of this checkout’s `dist/` on port 4173. An occupied port stops the run. Linux may need `npx playwright install --with-deps`. The suite prefers `CHROMIUM_PATH`, then `/usr/bin/chromium` if available, then Playwright Chromium. Set `WEBKIT_PATH` to use a local Playwright WebKit. The real-time playback tests require a working audio output. On headless Linux, a PulseAudio null sink works. Firefox can otherwise accept Play with a stalled audio clock.
+- Browser checks include direct links, two-way scrolling, orientation, touch, keyboard, disclosure interruption and resize, 200% Chromium zoom, enlarged text, motion preferences, no scripts, unavailable or lost canvas, accessibility and local installer fixtures. The demo tests check mouse, wheel, keyboard and touch gestures, decode every source in each browser, tap the audio output, verify loop alignment across preset changes and test channel isolation with an impulse. Phone and tablet sizes are simulations. Check physical devices before launch.
 - See `test-results/captures/<engine>/<width>x<height>/` for 14 layouts. The 1× and 2× optical checks observe the live canvas paths and transforms, project them through CSS, then measure undimmed circles in composited screenshots. Offscreen extrema are translated into view at the same scale. A negative control applies and removes a 2% stretch. Normal screenshots are sampled radially against the independent reference, omitting overlaps and near-black tails. Both the brightest point and center at half height must be within 1.5 CSS px on at least 95% of samples in each frame. The diameter difference limit is 1 CSS px on screen and 0.01 CSS px analytically.
 - Inspect `roundness-*.json` for per-pose measurements and outliers, `overlay-*.png` for predicted circles at 0.435 and 0.455, and `profile-*.json` for the silhouette and light comparison against the approved image. These guides exist only in the tests.
-- After the complete Chromium pass, open `review/index.html` or `review/comparison.png` from `npm run review`. Use the overlay controls to compare against the original Mono still, all 16 reveal desktop frames and the four phone studies. Enabled controls appear only in labeled local fixtures. If needed, serve the review locally with `npm run preview -- --outDir review --host 127.0.0.1 --port 4182`. Keep captures and review files out of the website and Git.
+- After the complete Chromium pass, open `review/index.html` or `review/comparison.png` from `npm run review`. Use the overlay controls to compare against the original Mono still, all 16 reveal desktop frames and the four phone studies. The older reference frames predate the platform icons and interactive Features. Installer URL fixtures stay local. If needed, serve the review locally with `npm run preview -- --outDir review --host 127.0.0.1 --port 4182`. Keep captures and review files out of the website and Git.
 
 ## Rendering and sources
 
 - `src/geometry.ts` maps measured sticky travel to the pose. Each polar mask changes light along one circle per side. The circles separate horizontally through contact at 0.500. Their radii then change uniformly. Only the isolated sectors receive the master’s radial correction, from 0.588 to 0.612. The transformed cubics and flare anchor are tested against [the centerlines](reference/b0-centerlines.json).
 - `src/light.ts` draws the display-resolution cores, ribbons and gap-driven filament. `src/bloom.ts` accumulates broad haze at quarter resolution. `src/artwork.ts` uses the master body path and edge gradients. A masked copy of the decoded PNG supplies registered detail over an opaque background in one blend. The original unmodified image lands in its measured HTML slot.
 - `src/main.ts` caches measurements, compensates for backing-store rounding, coalesces changes in animation frames and suspends drawing offscreen. The `#download` target marks the end of sticky travel. With reduced motion, limited space, no JavaScript or a failed canvas, `index.html` and `src/stills.ts` present the artwork in normal flow. `src/disclosures.ts` enhances native summaries. The isolated math in `src/study.ts` has no runtime imports from the site.
-- The [approved B0 master](https://github.com/skyRolly/icon-vector-reconstruction/tree/35cf982f9d2e33bde5c4a1bf84b17205ce1e6b80/assets/anamorph/master) is preserved in [reference/reveal/b0](reference/reveal/b0/). The SVG used for geometry has SHA-256 `9d944b2b04abeb92dddc6840cf949d126162169159e937f23a384160d0db56b4`. The only shipped artwork file, `src/approved/anamorph-rounded-1024.png`, is a byte-for-byte copy with SHA-256 `b7dd6efd377125a08360f1ce2bf5c82450bf05932d70a7c957f329b73bc29b0e`. Vite fingerprints it. The editable SVG, film, studies, references and QA material stay out of the build.
-- The selected Mono To Stereo and Wide Master values come from the verified definitions recorded in the [brief](reference/reveal/IMPLEMENTATION.md), `skyRolly/Anamorph` file `src/PresetManager.cpp`, blob `7caad09ca22d7f367c633c11d45485ab6826abf5`. They are examples. No plug-in, telemetry or remote artwork is loaded.
+- The [approved B0 master](https://github.com/skyRolly/icon-vector-reconstruction/tree/35cf982f9d2e33bde5c4a1bf84b17205ce1e6b80/assets/anamorph/master) is preserved in [reference/reveal/b0](reference/reveal/b0/). The SVG used for geometry has SHA-256 `9d944b2b04abeb92dddc6840cf949d126162169159e937f23a384160d0db56b4`. The shipped product image, `src/approved/anamorph-rounded-1024.png`, is a byte-for-byte copy with SHA-256 `b7dd6efd377125a08360f1ce2bf5c82450bf05932d70a7c957f329b73bc29b0e`. Vite fingerprints it. The editable SVG, film, studies, references and QA material stay out of the build.
+
+## Interactive Features
+
+Opening rows 02–04 loads the demo code and one stereo MP3. The initial page and Algorithms row request no audio. Play starts on a user gesture. The three instruments share a source and a loop position. Closing the controlling row or leaving the page pauses playback. A failed audio request can be retried with Play.
+
+The behavior reference was the Anamorph 0.11.0 editor at commit `a42270f249415c25ccf51697a1b8c25fa999602e`. The relevant files are `SpectrumImager.cpp`, `Vectorscope.cpp`, `CorrelationMeter.cpp`, `PluginParameters.cpp`, `MultibandWidth.cpp`, `SoloMonitor.cpp` and `PresetManager.cpp`. The website needs no plug-in checkout, binary, external audio service or microphone access.
+
+### Multiband
+
+The [band model](src/demo/bands.ts) and [gestures](src/demo/editor.ts) follow the native 904 × 144 plot. Its starting point is 180, 800 and 3000 Hz, with widths of 90%, 100%, 100% and 125%. The editor uses the plug-in’s warped log ruler and 46 px split spacing. The first qualifying width movement grabs the line without a jump.
+
+| Control | Behavior |
+| --- | --- |
+| Empty band area | Click or tap to insert a split, then drag in the same gesture. The limit is four bands. |
+| Split | Drag horizontally. Neighbors return on reversal. Hold to show both filter responses. Drag well outside to delete on release. |
+| Frequency label | Double-click or double-tap to edit Hz or kHz. Enter or blur commits. Escape cancels. |
+| Width | Drag vertically over the line for 0–200%. Double-click or Alt/Option-click a line or split to reset it. |
+| Headphones | Click to toggle, Alt/Option-click for exclusive solo, hold for temporary solo or drag to move the band. Release restores the previous solos after a hold or drag. |
+| × | Remove a band. Touch layouts keep these targets visible without hover. |
+| Wheel | The dominant axis adjusts the split or width. A wheel burst follows its original target and a drag retains control outside the plot. |
+| Keyboard | Tab reaches the controls. Arrow keys adjust values or move a band, Shift gives larger steps, Home and End reach limits, 0 resets, Enter edits a split and Delete removes it. |
+
+[Web Audio](src/demo/filters.ts) handles the live dry-source edits with fourth-order Linkwitz–Riley crossovers, phase compensation, per-band Mid/Side width and post-processing solo. Large jumps and topology changes crossfade. Browser smoothing and device resampling can differ from the native processor. The vectorscope can monitor this output, bypass or any preset. The [spectrum](src/demo/analysis.ts) uses an 8192-sample Hann window. The [vectorscope](src/demo/scope.ts) plots actual L/R samples with correlation and balance meters. Before playback the displays use a stationary window of the selected loop.
+
+### Replacing the audition material
+
+The eight source banks in [src/demo/audio](src/demo/audio/) are original synthesized loops for this demo. The Full Mix combines the other seven parts. The preset versions are offline renders from Anamorph’s own factory presets. Only the selected bank is decoded. Each bank contains the dry source and all ten preset renders, which allows immediate, time-aligned switching without a network request.
+
+1. Use a 48 kHz stereo source, four bars at 100 BPM (460,800 samples per channel). Render two cycles with the native processor, loading each preset by ID in [catalog order](src/demo/catalog.ts). Keep the second cycle after warm-up and blend the final 55 ms toward the corresponding tail of the first cycle.
+2. Match integrated BS.1770 loudness within each source, targeting −16.5 LUFS. Apply a common trim to all eleven versions if the sample peak would exceed 0.72. Verify peaks and loudness again after encoding.
+3. Wrap 5,760 samples from the opposite end around each side of every loop. Concatenate dry, Default and the remaining nine presets into a single 108.24 s stereo file. Encode once using LAME VBR quality 2 with gapless metadata. Keep each source filename and the order in `catalog.ts`. The player accounts for decoders that retain MP3 encoder delay.
+4. Run the browser tests and audition the transitions, especially the loop seam, Bypass and the mono source. Keep intermediate WAVs, raw processor output and the native harness outside the published files.
 
 ## Configure the release
 
 Edit `src/release.ts` only with approved public information. `src/publication.ts` inserts it into the HTML at build time. Rebuild after changes.
 
-1. Confirm the shipping version, platform formats and Linux installer note against the actual release. Update `formats` and `formatNote` and set `formatsConfirmed` to true once verified.
-2. Set `downloads` independently for `macOS`, `Windows` and `Linux`. Each approved HTTPS URL becomes an ordinary link. An absent key leaves that platform visibly disabled. With `downloads: {}` the three buttons share one availability notice. Add only verified Manual, Support, Privacy and Legal destinations to `links`. Leave unconfirmed values empty.
+1. Confirm the shipping version and platform formats against the actual release. Update `version` and `formats` and set `formatsConfirmed` to true once verified.
+2. Set `downloads` independently for `macOS`, `Windows` and `Linux`. Each button links to its own highlighted format row until an approved HTTPS URL replaces the local fragment. For example, setting only `downloads.Windows` leaves the macOS and Linux targets unchanged. Add only verified Manual, Support, Privacy and Legal destinations to `links`. Leave unconfirmed values empty.
 3. Optional product images belong in `src/approved/`. Set `captures.simple` or `captures.advanced` to a local path such as `/src/approved/simple.png` and descriptive `alt` text. A single capture gets a full-size link. Two enable the Simple / Advanced switch. Use real, sharp images. Keep unapproved files out of `public/`, which Vite copies unconditionally.
-4. The optional `audio` field is reserved. This preview has no player. Any future audio comparison requires approved, matched, time-aligned dry and wet renders, explicit playback and a stop control.
 
 ## GitHub Pages preview
 
@@ -60,7 +90,7 @@ The [shared public preview](https://skyrolly.github.io/anamorph-web/) includes t
 - **Inheritance** — Only pushes containing the workflow can run it. New branches from `main` inherit it automatically. Bring older branches up to date before relying on deployments.
 - **Build** — The runner checks out the triggering SHA on Node 24, runs `npm ci`, `npm test` and `npm run build` (TypeScript and Vite) once, validates the file list and embeds a hidden commit meta tag in the built HTML. Chromium tests that exact build under the project path. Only `dist/` goes to Pages. Build failures leave the previous preview intact.
 - **Ordering** — One [repository-wide queue](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) covers build through live verification. Active runs finish. GitHub queues up to 100 waiting runs and cancels overflow. Wait order can differ from push order. If a newer publish step was interrupted, the guard checks [Pages status](https://docs.github.com/en/rest/pages/pages#get-the-status-of-a-github-pages-deployment) for that run’s commit. A successful publication, unavailable status or ambiguous history blocks older runs.
-- **Verification** — After publication, unauthenticated HTTPS requests check the normal URL, commit and SHA-256 of every file. Allow about 11 minutes for cache propagation. Chromium checks the local font, fallback SVGs, icon checksum, B0 pixels, forward and reverse scrolling, platform states, anchors, disclosures, presets, the no-script view and browser errors. A failed live check leaves the published build in place and fails the workflow.
+- **Verification** — The build validates the eight specific audio banks and license notices. After publication, unauthenticated HTTPS requests check the normal URL, commit and SHA-256 of every file. Allow about 11 minutes for cache propagation. Chromium checks the local font, fallback SVGs, icon checksum, B0 pixels, forward and reverse scrolling, platform states, anchors, disclosures, presets, the no-script view and browser errors. A failed live check leaves the published build in place and fails the workflow.
 
 ### Monitor and recover
 

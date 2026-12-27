@@ -15,7 +15,7 @@ const reference = await import(new URL('../reference/reveal/arc-geometry.mjs', i
 export async function measure(page: Page) {
   const bounds = await page.evaluate(() => {
     const rect = (s: string) => document.querySelector(s)!.getBoundingClientRect()
-    const { width, height, top, left } = rect('canvas')
+    const { width, height, top, left } = rect('.stage canvas')
     const slot = rect('.icon-slot')
     const opening = rect('.opening')
     return {
@@ -44,19 +44,19 @@ export async function listen(page: Page) {
     const proto = CanvasRenderingContext2D.prototype
     const { clearRect, arc, translate } = proto
     proto.clearRect = function (...args) {
-      if (this.canvas.isConnected) { data.circles = []; data.source = [] }
+      if (this.canvas.matches('.stage canvas')) { data.circles = []; data.source = [] }
       clearRect.apply(this, args)
     }
     proto.arc = function (...args) {
       const [x, y, r] = args
-      if (this.canvas.isConnected && y > 0 && args[4] - args[3] === 2 * Math.PI) {
+      if (this.canvas.matches('.stage canvas') && y > 0 && args[4] - args[3] === 2 * Math.PI) {
         const { a, b, c, d, e, f } = this.getTransform()
         data.circles.push({ x, y, r, matrix: [a, b, c, d, e, f] })
       }
       arc.apply(this, args)
     }
     proto.translate = function (...args) {
-      if (this.canvas.isConnected) {
+      if (this.canvas.matches('.stage canvas')) {
         const point = this.getTransform().transformPoint({ x: args[0], y: args[1] })
         data.source.push([point.x, point.y])
       }
@@ -67,7 +67,7 @@ export async function listen(page: Page) {
 
 export async function projection(page: Page) {
   return page.evaluate(() => {
-    const canvas = document.querySelector('canvas')!
+    const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas')!
     const paths = Reflect.get(window, 'drawnPaths') as Paths
     const bounds = canvas.getBoundingClientRect()
     // Compose all CSS ancestors. Translation is measured by the final
@@ -98,7 +98,7 @@ export async function projection(page: Page) {
 // using the observed path or its transform to determine their positions.
 export async function overlay(page: Page, expected: Geometry) {
   await page.evaluate(rings => {
-    const canvas = document.querySelector('canvas')!
+    const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas')!
     const ctx = canvas.getContext('2d')!
     const rect = canvas.getBoundingClientRect()
     ctx.save()
@@ -120,7 +120,7 @@ export async function overlay(page: Page, expected: Geometry) {
 // same canvas. Translate it to expose otherwise offscreen extrema.
 export async function diagnostic(page: Page, index: number, offset: number, dy = 0) {
   await page.evaluate(({ index, offset, dy }) => {
-    const canvas = document.querySelector('canvas')!
+    const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas')!
     const { circles } = Reflect.get(window, 'drawnPaths') as Paths
     const ctx = canvas.getContext('2d')!
     ctx.save()

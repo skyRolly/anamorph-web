@@ -1,0 +1,181 @@
+export const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(high, x))
+const defaults = [180, 800, 3000]
+const gap = 46
+
+// The plug-in's ruler isn't a straight log axis. Interpolate its measured anchors
+// with cubic Hermite segments in log Hz. Use the same curve for drag and paint.
+const logHz = [20, 50, 100, 300, 600, 1000, 3000, 6000, 10000, 20000].map(Math.log)
+const stops = [0, .083333, .166667, .333333, .416667, .5, .666667, .791667, .875, 1]
+const slopes = stops.slice(1).map((v, i) => (v - stops[i]) / (logHz[i + 1] - logHz[i]))
+const tangent = stops.map((_, i) => i === 0 ? slopes[0] : i === slopes.length ? slopes[i - 1]
+  : (slopes[i - 1] + slopes[i]) * .5)
+
+function fraction(f: number) {
+  let i = 0
+  while (i < slopes.length - 1 && f > logHz[i + 1]) i++
+  const h = logHz[i + 1] - logHz[i]
+  const t = (f - logHz[i]) / h
+  return stops[i] + (stops[i + 1] - stops[i]) * t * t * (3 - 2 * t)
+    + h * t * (1 - t) * ((1 - t) * tangent[i] - t * tangent[i + 1])
+}
+
+export function xAt(hz: number, width: number) {
+  return 1 + (width - 2) * fraction(Math.log(clamp(hz, 20, 20000)))
+}
+
+export function frequency(x: number, width: number) {
+  const ratio = (x - 1) / (width - 2)
+  if (ratio <= 0) return 20
+  if (ratio >= 1) return 20000
+  let a = logHz[0], b = logHz[logHz.length - 1]
+  for (let i = 0; i < 30; i++) {
+    const middle = .5 * (a + b)
+    if (fraction(middle) < ratio) a = middle
+    else b = middle
+  }
+  return Math.exp((a + b) / 2)
+}
+
+export const formatHz = (hz: number) => hz >= 1000 ? (hz / 1000).toFixed(2) + 'k' : String(Math.round(hz))
+
+export function parseHz(input: string) {
+  const cleaned = input.toLowerCase().replace(/[^\p{L}\p{N}.\-]/gu, '').replace(/(?!^)-/g, '')
+  const match = /^(-?(?:\d+\.?\d*|\.\d+))(k|khz|hz)?$/.exec(cleaned)
+  if (!match) return
+  const n = Number(match[1])
+  const kilo = match[2]?.startsWith('k') || (!match[2] && n > 0 && n < 20)
+  return clamp(kilo ? n * 1000 : n, 20, 20000)
+}
+
+export const widthY = (value: number, height: number) => height - 39 - value * .5 * (height - 64)
+
+export interface BandSettings {
+  splits: number[]
+  widths: number[]
+  solo: number
+  enabled: boolean
+}
+
+export interface Point { x: number, y: number }
+export interface Control {
+  kind: 'split' | 'width' | 'solo' | 'remove' | 'add' | 'empty'
+  index: number
+}
+
+// Project from the press positions on every move so a pushed neighbour returns
+// to its original frequency when the pointer reverses direction.
+function project(xs: number[], pin: number, width: number, mode: 'drag' | 'insert' | 'edit') {
+  const last = xs.length - 1
+  const spacing = Math.min(gap, (width - 2) / (xs.length + 1))
+  const low = 1 + (mode === 'edit' ? 0 : spacing)
+  const high = width - low
+  if (mode === 'insert') {
+    xs[pin] = clamp(xs[pin], low, high)
+  } else {
+    for (let i = 0; i <= last; i++) xs[i] = clamp(xs[i], low + i * spacing, high - (last - i) * spacing)
+  }
+  for (let i = pin - 1; i >= 0; i--) xs[i] = Math.min(xs[i], xs[i + 1] - spacing)
+  for (let i = pin + 1; i <= last; i++) xs[i] = Math.max(xs[i], xs[i - 1] + spacing)
+  if (mode === 'insert') {
+    const shift = Math.min(Math.max(0, low - xs[0]), high - xs[last])
+    return xs.map(x => clamp(x + shift, low, high))
+  }
+  return xs
+}
+
+export class Bands implements BandSettings {
+  splits = defaults.slice()
+  widths = [.9, 1, 1, 1.25]
+  solo = 0
+  preview = -1
+  enabled = true
+  width = 904
+  height = 144
+
+  get mask() { return this.preview < 0 ? this.solo : 1 << this.preview }
+  get positions() { return this.splits.map(hz => xAt(hz, this.width)) }
+  get edges() { return [1, ...this.positions, this.width - 1] }
+
+  hit({ x, y }: Point, touch = false): Control {
+    const edges = this.edges
+    const b = this.positions.filter(px => x >= px).length
+    const close = this.positions.findIndex(px => Math.abs(x - px) < (touch ? 12 : 7))
+    const offset = x - edges[b]
+    const span = edges[b + 1] - edges[b]
+    if (span > 30 && Math.abs(offset - span / 2) <= (touch ? 15 : 9) && Math.abs(y - 11.5) <= (touch ? 12 : 7.5)) {
+      return { kind: 'solo', index: b }
+    }
+    if (this.splits.length && Math.abs(offset - 12) <= (touch ? 10 : 7) &&
+        Math.abs(y - (this.height - 30)) <= (touch ? 10 : 7)) return { kind: 'remove', index: b }
+    if (close >= 0) return { kind: 'split', index: close }
+    if (Math.abs(y - widthY(this.widths[b], this.height)) < (touch ? 13 : 8)) return { kind: 'width', index: b }
+    return { kind: this.splits.length < 3 && span > 12 ? 'add' : 'empty', index: b }
+  }
+
+  setWidth(index: number, value: number) {
+    this.widths[index] = Math.round(clamp(value, 0, 2) * 1000) / 1000
+  }
+
+  toggleSolo(index: number, exclusive: boolean) {
+    const flag = 1 << index
+    this.solo = exclusive ? (this.solo & flag ? 0 : flag) : this.solo ^ flag
+  }
+
+  add(index: number, x: number) {
+    if (this.splits.length >= 3) return
+    const edges = this.edges
+    const px = clamp(x, edges[index] + 6, edges[index + 1] - 6)
+    const xs = this.positions
+    xs.splice(index, 0, px)
+    this.splits = project(xs, index, this.width, 'insert').map(p => frequency(p, this.width))
+    this.widths.splice(index, 0, this.widths[index])
+    // Only the lower half inherits a solo. Other bands keep their identity.
+    const keep = (2 << index) - 1
+    this.solo = (this.solo & keep) | ((this.solo & ~keep) << 1)
+  }
+
+  remove(index: number) {
+    if (!this.splits.length) return
+    this.splits.splice(Math.max(0, index - 1), 1)
+    this.widths.splice(index, 1)
+    const keep = (1 << index) - 1
+    this.solo = (this.solo & keep) | ((this.solo >> 1) & ~keep)
+  }
+
+  setFrequency(index: number, hz?: number) {
+    // Inline text can place the outer splits at exactly 20 Hz / 20 kHz.
+    const value = hz ?? defaults[index]
+    const px = xAt(value, this.width)
+    const xs = this.positions
+    xs[index] = px
+    const projected = project(xs, index, this.width, hz === undefined ? 'insert' : 'edit')
+    this.apply(projected)
+    if (projected[index] === px) this.splits[index] = value
+  }
+
+  moveSplit(origins: number[], index: number, x: number) {
+    const xs = origins.slice()
+    xs[index] = x
+    this.apply(project(xs, index, this.width, 'drag'))
+  }
+
+  moveBand(origins: number[], index: number, delta: number) {
+    const last = origins.length - 1
+    if (last < 0) return 0
+    const l = Math.max(0, index - 1), r = Math.min(index, last)
+    const low = 1 + (l + 1) * gap - origins[l]
+    const high = this.width - 1 - (last - r + 1) * gap - origins[r]
+    const shift = low > high ? 0 : clamp(delta, low, high)
+    const xs = origins.slice()
+    xs[l] += shift
+    if (r !== l) xs[r] += shift
+    this.apply(project(xs, l, this.width, 'drag'))
+    return shift
+  }
+
+  private apply(xs: number[]) {
+    this.positions.forEach((old, i) => {
+      if (Math.abs(old - xs[i]) > .5) this.splits[i] = frequency(xs[i], this.width)
+    })
+  }
+}
