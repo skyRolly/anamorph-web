@@ -87,6 +87,62 @@ test('typed endpoints, reset, drag spacing and movement thresholds on narrow and
   }
 })
 
+test('inline entry reserves 46 px per neighbour but no outer drag margins', () => {
+  for (const width of [168, 268, 339, 904]) for (const count of [1, 2, 3]) {
+    for (let pin = 0; pin < count; pin++) for (const hz of [0, 99999]) {
+      const b = new Bands()
+      b.width = width
+      while (b.splits.length > count) b.remove(b.splits.length)
+      b.setFrequency(pin, hz)
+      const edge = hz === 0 ? 1 + pin * 46 : width - 1 - (count - 1 - pin) * 46
+      near(b.positions[pin], edge)
+      b.positions.forEach((x, i) => {
+        assert.ok(b.splits[i] >= 20 && b.splits[i] <= 20000)
+        if (i) assert.ok(x - b.positions[i - 1] >= 45.99)
+      })
+      const before = b.settings()
+      b.setFrequency(pin, hz)
+      assert.deepEqual(b.settings(), before)
+    }
+  }
+})
+
+test('typing across one or two splits pushes only the neighbours in the way', () => {
+  const b = new Bands()
+  b.solo = 5
+  const { widths } = b.settings()
+  b.setFrequency(0, 1000)
+  near(b.positions[1], 498)
+  assert.deepEqual([b.splits[0], b.splits[2]], [1000, 3000])
+  b.setFrequency(0, 20000)
+  b.positions.forEach((x, i) => near(x, [811, 857, 903][i]))
+  b.setFrequency(2, 20)
+  b.positions.forEach((x, i) => near(x, [1, 47, 93][i]))
+  b.setFrequency(1, 20000)
+  b.positions.forEach((x, i) => near(x, [1, 857, 903][i]))
+  assert.deepEqual(b.widths, widths)
+  assert.equal(b.solo, 5)
+})
+
+test('a constrained edit writes the pin even below the neighbour movement threshold', () => {
+  const b = new Bands()
+  b.setFrequency(1, frequency(47.32, b.width))
+  const low = b.splits[0]
+  b.setFrequency(1, 20)
+  near(b.positions[1], 47)
+  assert.equal(b.splits[0], low)
+  assert.equal(b.splits[2], 3000)
+})
+
+test('confirming an equivalent value after resize does not spread a crowded row', () => {
+  const b = new Bands()
+  b.setFrequency(0, 8000)
+  b.width = 339
+  const before = b.settings()
+  b.setFrequency(0, parseHz('8 kHz'))
+  assert.deepEqual(b.settings(), before)
+})
+
 test('adding and removing splits preserves the identity of the surviving bands and their solos', () => {
   for (let index = 0; index < 4; index++) {
     const b = new Bands()
@@ -150,6 +206,46 @@ test('frequency labels take priority only at the edge of a touch removal target'
       assert.deepEqual(b.hit({ x, y }, true), { kind: 'split', index: 1 })
     }
     assert.deepEqual(b.hit({ x, y: height - 30 }, true), { kind: 'remove', index: 2 })
+  }
+})
+
+test('each packed readout owns its full width at either end after resizing', () => {
+  for (const count of [1, 2, 3]) for (const right of [true, false]) {
+    const b = new Bands()
+    while (b.splits.length > count) b.remove(b.splits.length)
+    b.setFrequency(right ? 0 : count - 1, right ? 20000 : 20)
+    const original = b.settings()
+    for (const width of [904, 339, 268]) {
+      b.width = width
+      const centers = b.labelCenters()
+      assert.equal(centers.length, count)
+      for (const [index, center] of centers.entries()) {
+        assert.ok(center >= 20 && center <= width - 20)
+        for (const dx of [-18, 0, 18]) {
+          const point = { x: center + dx, y: b.height - 15 }
+          assert.equal(b.frequencyLabel(point), index)
+          assert.deepEqual(b.hit(point, true, i => i === index), { kind: 'split', index })
+        }
+      }
+      assert.deepEqual(b.settings(), original)
+    }
+  }
+})
+
+test('bare split lines take a drag even inside another readout after narrowing', () => {
+  for (const right of [true, false]) {
+    const b = new Bands()
+    b.setFrequency(right ? 0 : 2, right ? 20000 : 20)
+    for (const width of [339, 278]) {
+      b.width = width
+      for (const [index, x] of b.positions.entries()) {
+        for (const dx of [-4, 0, 4]) {
+          if (x + dx < 0 || x + dx >= width) continue
+          const p = { x: x + dx, y: b.height - 15 }
+          for (const touch of [false, true]) assert.deepEqual(b.hit(p, touch), { kind: 'split', index })
+        }
+      }
+    }
   }
 })
 

@@ -24,11 +24,15 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   const power = root.querySelector('button')!
   const model = new Bands()
   const view = new Imager(model)
+  const hit = (p: Point, touch = false) => model.hit(p, touch, view.labelVisible)
   let keyboardEdit = false
+  let textEdited = false
+  let typingEnd: number | null = null
+  const undoStates: { value: string, start: number | null, end: number | null, edited: boolean }[] = []
   let gesture: Gesture | undefined
   let wheel: { target: Control, anchor: Point } | undefined
   let timer: number | undefined
-  let tap: { time: number, point: Point } | undefined
+  let tap: { time: number, point: Point, target: Control } | undefined
 
   function point(e: MouseEvent) {
     const box = plot.getBoundingClientRect()
@@ -63,13 +67,12 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     const i = view.editing
     if (i < 0) return
     view.editing = -1
+    typingEnd = null
+    undoStates.length = 0
     input.hidden = true
-    if (commit && input.value !== input.defaultValue) {
+    if (commit && (textEdited || input.value !== input.defaultValue)) {
       const hz = parseHz(input.value)
-      if (hz !== undefined) {
-        model.setFrequency(i, hz)
-        changed(true)
-      }
+      if (hz !== undefined && model.setFrequency(i, hz)) changed(true)
     }
     // Only a keyboard-initiated edit needs to return to the slider. A
     // pointer edit would otherwise leave a focus ring on the moving pin.
@@ -80,15 +83,40 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   function edit(i: number, fromKeyboard = false) {
     keyboardEdit = fromKeyboard
     view.editing = i
+    // The label is rounded. Only an explicit edit should commit that rounding.
+    textEdited = false
     input.defaultValue = input.value = formatHz(model.splits[i])
-    input.style.left = clamp(model.positions[i] - 28, 0, model.width - 56) + 'px'
+    input.style.left = clamp(model.labelCenters()[i] - 28, 0, model.width - 56) + 'px'
     input.hidden = false
     input.focus({ preventScroll: true })
     input.select()
     repaint()
   }
+  input.addEventListener('beforeinput', e => {
+    if (e.inputType === 'historyUndo') return
+    const { value, selectionStart: start, selectionEnd: end } = input
+    // Only the start of uninterrupted typing is an undo boundary. A partial
+    // replacement can pass through the opening text at the very same caret.
+    if (e.inputType === 'insertText' && start === end && start === typingEnd) return
+    undoStates.push({ value, start, end, edited: textEdited })
+  })
+  input.addEventListener('input', e => {
+    const type = e instanceof InputEvent ? e.inputType : ''
+    typingEnd = type === 'insertText' ? input.selectionEnd : null
+    if (type !== 'historyUndo') {
+      textEdited = true
+      return
+    }
+    // Native Undo can also include the deletion preceding a typing run.
+    const i = undoStates.findLastIndex(s => s.value === input.value &&
+      s.start === input.selectionStart && s.end === input.selectionEnd)
+    textEdited = i >= 0 && undoStates[i].edited
+    undoStates.length = Math.max(0, i)
+  })
   input.addEventListener('blur', () => closeInput(true))
+  input.addEventListener('pointerdown', () => { typingEnd = null })
   input.addEventListener('keydown', e => {
+    if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') typingEnd = null
     if (e.key !== 'Enter' && e.key !== 'Escape') return
     e.preventDefault()
     closeInput(e.key === 'Enter', true)
@@ -101,10 +129,11 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     changed(true)
   }
 
-  function doubleClick(p: Point) {
-    const i = model.frequencyLabel(p)
-    if (i >= 0) edit(i)
-    else reset(model.hit(p))
+  function doubleClick(p: Point, firstTap?: Control) {
+    const target = hit(p)
+    if (target.kind !== 'split' || model.frequencyLabel(p) < 0) return reset(target)
+    // Releasing the first touch can hide a readout over a different line.
+    edit(firstTap?.kind === 'split' ? firstTap.index : target.index)
   }
 
   function hold() {
@@ -119,7 +148,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     closeInput(true)
     wheel = undefined
     const p = point(e)
-    const target = model.hit(p, e.pointerType === 'touch')
+    const target = hit(p, e.pointerType === 'touch')
     hover(target, p.x)
     if (e.altKey && target.kind !== 'solo') return reset(target)
     if (target.kind === 'add') {
@@ -142,7 +171,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     const drag = gesture, target = view.pressed
     if (!drag || !target) {
       if (wheel && Math.hypot(p.x - wheel.anchor.x, p.y - wheel.anchor.y) > 3) wheel = undefined
-      hover(model.hit(p, e.pointerType === 'touch'), p.x)
+      hover(hit(p, e.pointerType === 'touch'), p.x)
       return
     }
     if (e.pointerId !== drag.pointer) return
@@ -175,8 +204,8 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     const { pointer, alt, origin } = gesture
     const p = e && point(e)
     if (p) {
-      const hit = model.hit(p, e!.pointerType === 'touch')
-      if (target.kind === 'remove' && hit.kind === 'remove' && hit.index === target.index) model.remove(target.index)
+      const end = hit(p, e!.pointerType === 'touch')
+      if (target.kind === 'remove' && end.kind === 'remove' && end.index === target.index) model.remove(target.index)
       if (target.kind === 'split' && view.dropping) model.remove(target.index + 1)
       if (target.kind === 'solo' && model.preview < 0) model.toggleSolo(target.index, alt)
     }
@@ -185,13 +214,14 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     view.held = view.dropping = false
     if (plot.hasPointerCapture(pointer)) plot.releasePointerCapture(pointer)
     const inside = p && p.x >= 0 && p.x <= model.width && p.y >= 0 && p.y <= model.height
-    hover(inside && e?.pointerType !== 'touch' ? model.hit(p) : undefined, p?.x)
+    hover(inside && e?.pointerType !== 'touch' ? hit(p) : undefined, p?.x)
     changed()
     if (e?.pointerType === 'touch' && p && Math.hypot(p.x - origin.x, p.y - origin.y) < 6) {
       if (tap && e.timeStamp - tap.time < 350 && Math.hypot(p.x - tap.point.x, p.y - tap.point.y) < 12) {
+        const first = tap.target
         tap = undefined
-        doubleClick(p)
-      } else tap = { time: e.timeStamp, point: p }
+        doubleClick(p, first)
+      } else tap = { time: e.timeStamp, point: p, target }
     }
   }
   plot.addEventListener('pointerup', e => { if (gesture?.pointer === e.pointerId) release(e) })
@@ -227,8 +257,11 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     const p = point(e)
     const drag = gesture
     if (!drag && !wheel) {
-      const split = model.positions.findIndex(x => Math.abs(p.x - x) < 7)
-      const band = model.positions.filter(x => p.x >= x).length
+      const positions = model.positions
+      const label = model.frequencyLabel(p)
+      const split = label >= 0 && view.labelVisible(label)
+        ? label : positions.findIndex(x => Math.abs(p.x - x) < 7)
+      const band = positions.filter(x => p.x >= x).length
       const target: Control = split >= 0 ? { kind: 'split', index: split } : { kind: 'width', index: band }
       wheel = { target, anchor: p }
     }

@@ -521,6 +521,286 @@ test('a preset recall replaces the whole band state, while source changes and By
   await expect(page.locator('.play.playing')).toHaveCount(0)
 })
 
+test('frequency commits distinguish untouched labels, retyped values and constrained pins', async ({ page }) => {
+  await reveal(page, 'bands')
+  const splits = page.locator('.plot .split')
+  const input = page.locator('.frequency')
+  async function enter(index: number, text: string) {
+    await splits.nth(index).press('Enter')
+    await input.fill(text)
+    await input.press('Enter')
+  }
+  await enter(0, '180.25')
+  await splits.first().press('Enter')
+  await expect(input).toHaveValue('180')
+  await input.press('Enter')
+  await expect(splits.first()).toHaveAttribute('aria-valuenow', '180.25')
+  await splits.first().press('Enter')
+  await page.keyboard.type('180')
+  await input.press('Enter')
+  await expect(splits.first()).toHaveAttribute('aria-valuenow', '180')
+
+  await enter(1, '35.95 Hz')
+  await enter(1, '0 Hz')
+  await expect(splits.nth(1)).toHaveAttribute('aria-valuenow', '35.81')
+  await expect(splits.last()).toHaveAttribute('aria-valuenow', '3000')
+
+  await enter(0, '8k')
+  const values = () => splits.evaluateAll(els => els.map(el => Number(el.getAttribute('aria-valuenow'))))
+  const before = await values()
+  expect(before).toEqual([8000, 10868.15, 14431.77])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await settle(page)
+  await enter(0, '8000 Hz')
+  expect(await values()).toEqual(before)
+})
+
+test('native Undo keeps the original split precision on Enter and blur', async ({ page }) => {
+  await reveal(page, 'bands')
+  const split = page.locator('.plot .split').first()
+  const input = page.locator('.frequency')
+  await split.press('Enter')
+  await input.fill('180.25 Hz')
+  await input.press('Enter')
+
+  for (const key of ['Enter', 'Tab']) {
+    await split.press('Enter')
+    await expect(input).toHaveValue('180')
+    await page.keyboard.type('9')
+    await expect(input).toHaveValue('9')
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(input).toHaveValue('180')
+    await input.press(key)
+    await expect(input).toBeHidden()
+    await expect(split).toHaveAttribute('aria-valuenow', '180.25')
+  }
+
+  // An explicit replacement after Undo still commits the displayed number.
+  await split.press('Enter')
+  await page.keyboard.type('9')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(input).toHaveValue('180')
+  await input.press('ControlOrMeta+a')
+  await page.keyboard.type('180')
+  await input.press('Enter')
+  await expect(split).toHaveAttribute('aria-valuenow', '180')
+})
+
+test('Undo preserves split precision when Backspace and retyping form one edit', async ({ page, browserName }) => {
+  await reveal(page, 'bands')
+  const split = page.locator('.plot .split').first()
+  const input = page.locator('.frequency')
+  await split.press('Enter')
+  await input.fill('180.25')
+  await input.press('Enter')
+
+  for (const key of ['Enter', 'Tab']) {
+    await split.press('Enter')
+    await expect(input).toHaveValue('180')
+    await input.press('End')
+    await input.press('Backspace')
+    await expect(input).toHaveValue('18')
+    await page.keyboard.type('09')
+    await expect(input).toHaveValue('1809')
+    await input.press('ControlOrMeta+z')
+    // Chromium on Linux and Windows undoes the whole edit. Other platforms
+    // may keep the deletion separate from the subsequent typing.
+    if ((browserName !== 'chromium' || process.platform === 'darwin') && await input.inputValue() === '18') {
+      await input.press('ControlOrMeta+z')
+    }
+    await expect(input).toHaveValue('180')
+    await input.press(key)
+    await expect(split).toHaveAttribute('aria-valuenow', '180.25')
+  }
+})
+
+test('Undo distinguishes a retyped frequency from the same untouched label', async ({ page }) => {
+  await reveal(page, 'bands')
+  const split = page.locator('.plot .split').first()
+  const input = page.locator('.frequency')
+  await split.press('Enter')
+  await input.fill('9')
+  await input.selectText()
+  await input.press('ControlOrMeta+c')
+  await input.press('Escape')
+
+  for (const undos of [1, 2]) {
+    await split.press('Enter')
+    await input.fill('180.25')
+    await input.press('Enter')
+    await split.press('Enter')
+    await page.keyboard.type('180')
+    await input.press('Shift+ArrowLeft')
+    await input.press('ControlOrMeta+v')
+    await expect(input).toHaveValue('189')
+    for (let n = 0; n < undos; n++) {
+      await input.press('ControlOrMeta+z')
+      await expect(input).toHaveValue('180')
+    }
+    await input.press('Enter')
+    await expect(split).toHaveAttribute('aria-valuenow', undos === 1 ? '180' : '180.25')
+  }
+
+  // A single typing operation can also pass through "180" on its way to "1809".
+  await split.press('Enter')
+  await page.keyboard.type('1809')
+  await input.press('ControlOrMeta+z')
+  await expect(input).toHaveValue('180')
+  await input.press('Tab')
+  await expect(split).toHaveAttribute('aria-valuenow', '180.25')
+
+  // Pasting the final 9 starts its own edit, even with the same text and
+  // caret as typing "09" after Backspace.
+  await split.press('Enter')
+  await input.press('End')
+  await input.press('Backspace')
+  await page.keyboard.type('0')
+  await input.press('ControlOrMeta+v')
+  await expect(input).toHaveValue('1809')
+  await input.press('ControlOrMeta+z')
+  await expect(input).toHaveValue('180')
+  await input.press('Enter')
+  await expect(split).toHaveAttribute('aria-valuenow', '180')
+})
+
+// Locate the rendered digits independently of the model. The red channel
+// distinguishes their white text from the teal lines and dim ruler.
+async function frequencyInk(page: Page) {
+  return page.locator('.plot canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const scale = canvas.width / canvas.clientWidth
+    const { data } = canvas.getContext('2d')!.getImageData(0, canvas.height - Math.round(21 * scale),
+      canvas.width, Math.round(13 * scale))
+    const xs = []
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 175) xs.push((i / 4) % canvas.width)
+    if (!xs.length) return { center: NaN, span: 0 }
+    const left = Math.min(...xs) / scale, right = (1 + Math.max(...xs)) / scale
+    return { center: (left + right) / 2, span: right - left }
+  })
+}
+
+test('wheel input over a displaced readout stays on its split until the pointer moves', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await reveal(page, 'bands')
+  const { move } = await position(page)
+  const first = page.locator('.split').first()
+  const input = page.locator('.frequency')
+  const widths = page.locator('.plot .width')
+  const values = () => widths.evaluateAll(els => els.map(el => el.getAttribute('aria-valuenow')))
+  const before = await values()
+  await first.press('Enter')
+  await input.fill('20 Hz')
+  await input.press('Enter')
+  await move(20, 129)
+  await settle(page)
+  expect(Math.abs((await frequencyInk(page)).center - 20)).toBeLessThan(5)
+
+  await page.mouse.wheel(0, -512)
+  await expect(first).toHaveAttribute('aria-valuenow', '35.81')
+  // Both the line and the readout have moved away from the pointer.
+  await page.mouse.wheel(512, 0)
+  await expect(first).toHaveAttribute('aria-valuenow', '49.39')
+  expect(await values()).toEqual(before)
+  await move(20, 90)
+  await page.mouse.wheel(0, -512)
+  await expect(widths.first()).toHaveAttribute('aria-valuenow', '120')
+  await expect(first).toHaveAttribute('aria-valuenow', '49.39')
+})
+
+test('pushed endpoint labels stay legible and open the right split on touch', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({
+    baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'reduce',
+  })
+  try {
+    await reveal(page, 'bands')
+    const plot = page.locator('.plot')
+    const splits = plot.locator('.split')
+    const input = plot.locator('.frequency')
+    await plot.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    const box = (await plot.boundingBox())!
+    for (const right of [true, false]) {
+      await splits.nth(right ? 0 : 2).press('Enter')
+      await input.fill(right ? '99 kHz' : '0 Hz')
+      await input.press('Enter')
+      const endpoint = splits.nth(right ? 2 : 0)
+      await expect(endpoint).toHaveAttribute('aria-valuenow', right ? '20000' : '20')
+      await endpoint.focus()
+      await settle(page)
+      const { center, span } = await frequencyInk(page)
+      expect(span).toBeGreaterThan(right ? 21 : 7)
+      expect(Math.abs(center - (right ? box.width - 20 : 20))).toBeLessThan(1)
+      const x = box.x + (right ? box.width - 29 : 29)
+      const y = box.y + box.height - 15
+      await page.touchscreen.tap(x, y)
+      await page.touchscreen.tap(x, y)
+      await expect(input).toHaveValue(right ? '20.00k' : '20')
+      await input.press('Escape')
+      await expect(splits).toHaveCount(3)
+    }
+  } finally {
+    await page.close()
+  }
+})
+
+for (const device of ['mouse', 'touch']) test(`packed lines and readouts open by ${device} after resizing`, async ({ browser, baseURL }) => {
+  const desktop = { width: 1440, height: 900 }
+  const page = await browser.newPage({
+    baseURL, viewport: desktop, hasTouch: device === 'touch', deviceScaleFactor: 2, reducedMotion: 'reduce',
+  })
+  try {
+    await reveal(page, 'bands')
+    const plot = page.locator('.plot')
+    const splits = plot.locator('.split')
+    const input = plot.locator('.frequency')
+    const values = () => splits.evaluateAll(els => els.map(el => el.getAttribute('aria-valuenow')))
+    for (const right of [true, false]) {
+      await page.setViewportSize(desktop)
+      await settle(page)
+      expect(Math.round((await plot.boundingBox())!.width)).toBe(904)
+      await splits.nth(right ? 0 : 2).press('Enter')
+      await input.fill(right ? '20 kHz' : '20 Hz')
+      await input.press('Enter')
+      const original = await values()
+      await page.setViewportSize({ width: 390, height: 844 })
+      await plot.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      await settle(page)
+      const box = (await plot.boundingBox())!
+      expect(Math.round(box.width)).toBe(339)
+      const expected = right ? ['11.41k', '15.12k', '20.00k'] : ['20', '36', '59']
+      const open = async (x: number, i: number) => {
+        const y = box.y + box.height - 15
+        if (device === 'mouse') await page.mouse.dblclick(x, y)
+        else {
+          await page.touchscreen.tap(x, y)
+          await settle(page)
+          await page.touchscreen.tap(x, y)
+        }
+        await expect(input).toHaveValue(expected[i])
+        await input.press('Escape')
+        expect(await values()).toEqual(original)
+      }
+      for (const i of right ? [2, 1, 0] : [0, 1, 2]) {
+        await splits.nth(i).focus()
+        await settle(page)
+        const { center, span } = await frequencyInk(page)
+        expect(span).toBeGreaterThan(7)
+        await open(box.x + center, i)
+      }
+      // Both inner lines run beneath the displaced endpoint readout.
+      for (const i of [right ? 0 : 2, 1]) {
+        await page.mouse.move(1, 1)
+        await plot.locator('.width').first().focus()
+        await settle(page)
+        expect((await frequencyInk(page)).span).toBe(0)
+        const pin = (await splits.nth(i).boundingBox())!
+        await open(pin.x + pin.width / 2, i)
+      }
+    }
+  } finally {
+    await page.close()
+  }
+})
+
 test('a double tap at the top of the frequency label opens the editor without deleting a band', async ({ browser, baseURL }) => {
   const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 }, hasTouch: true })
   try {
