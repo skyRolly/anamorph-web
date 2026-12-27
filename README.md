@@ -45,13 +45,15 @@ npm run review
 
 Opening rows 02–04 loads the demo code and one stereo MP3. The initial page and Algorithms row request no audio. Play starts on a user gesture. All three Play/Pause buttons control the same player, source and loop position. Closing the controlling row or leaving the page pauses playback. A failed audio request can be retried with Play.
 
-Rows 03 and 04 select the same factory preset. Row 02 applies its current Multiband settings to any of the ten renders. Its power switch disables only that stage. Bypass plays the original dry loop and preserves both the preset and the band settings for the return. Opening or cancelling a frequency edit leaves the audio running unchanged.
+Selecting a factory preset in row 03 or 04 recalls its Multiband settings in row 02 and keeps the loop position. All ten presets enable four bands at 180, 800 and 3000 Hz with Solo cleared. Wide Master sets the widths to 90%, 100%, 100% and 125%. The other nine use 100% in every band. These values follow the plug-in’s [parameter defaults](https://github.com/skyRolly/Anamorph/blob/84199ea6c66459395cb51a5bf4ad4019e4445fc3/src/PluginParameters.cpp#L280-L296) and [factory overrides](https://github.com/skyRolly/Anamorph/blob/84199ea6c66459395cb51a5bf4ad4019e4445fc3/src/PresetManager.cpp#L29-L51).
 
-The behavior reference was the Anamorph 0.11.0 editor at commit `a42270f249415c25ccf51697a1b8c25fa999602e`. The relevant files are `SpectrumImager.cpp`, `Vectorscope.cpp`, `CorrelationMeter.cpp`, `PluginParameters.cpp`, `MultibandWidth.cpp`, `SoloMonitor.cpp` and `PresetManager.cpp`. The split handles follow the rounded glow and flat line junction in `SpectrumImager.cpp`. The active Bypass button uses the red from `LookAndFeel.cpp` (`#d0584e`). The website needs no plug-in checkout, binary, external audio service or microphone access.
+Edits in row 02 leave the shared preset selected. Its power switch disables only the Multiband stage. Changing sources, pausing, seeking and toggling Bypass preserve the edits. Bypass plays the original dry loop. Opening or cancelling a frequency edit leaves the audio running unchanged.
+
+The behavior reference was the Anamorph 0.11.0 editor at commit `a42270f249415c25ccf51697a1b8c25fa999602e`. The relevant files are `SpectrumImager.cpp`, `Vectorscope.cpp`, `CorrelationMeter.cpp`, `PluginParameters.cpp`, `MultibandWidth.cpp`, `SoloMonitor.cpp` and `PresetManager.cpp`. The split handles follow the rounded glow and flat line junction in `SpectrumImager.cpp`. The active Bypass button uses a red label and border over a dark tint. The website needs no plug-in checkout, binary, external audio service or microphone access.
 
 ### Multiband
 
-The [band model](src/demo/bands.ts) and [gestures](src/demo/editor.ts) follow the native 904 × 144 plot. Its starting point is 180, 800 and 3000 Hz, with widths of 90%, 100%, 100% and 125%. The editor uses the plug-in’s warped log ruler and 46 px split spacing. The first qualifying width movement grabs the line without a jump.
+The [band model](src/demo/bands.ts) and [gestures](src/demo/editor.ts) follow the native 904 × 144 plot. The editor opens on Wide Master and uses the plug-in’s warped log ruler and 46 px split spacing. The first qualifying width movement grabs the line without a jump. Where a frequency label overlaps the enlarged touch target for ×, the label takes priority.
 
 | Control | Behavior |
 | --- | --- |

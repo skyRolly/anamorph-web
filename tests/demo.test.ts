@@ -120,6 +120,39 @@ test('Option-click clears every solo on an active band and isolates an inactive 
   assert.equal(b.mask, 0b0100)
 })
 
+test('each factory preset restores its own four bands and clears both forms of solo', () => {
+  const b = new Bands()
+  b.width = 339
+  for (const [i, name] of presets.entries()) {
+    b.remove(2)
+    b.setFrequency(0, 20)
+    b.setWidth(1, .4)
+    b.solo = 3
+    b.preview = 2
+    b.enabled = false
+    b.loadPreset(i)
+    assert.deepEqual(b.settings(), {
+      splits: [180, 800, 3000],
+      widths: name === 'Wide Master' ? [.9, 1, 1, 1.25] : [1, 1, 1, 1],
+      solo: 0, enabled: true,
+    }, name)
+    assert.equal(b.solo, 0)
+    assert.equal(b.width, 339)
+  }
+})
+
+test('frequency labels take priority only at the edge of a touch removal target', () => {
+  const b = new Bands()
+  for (const height of [144, 158]) {
+    b.height = height
+    const x = b.positions[1] + 10
+    for (const y of [height - 22, height - 21, height - 20.5, height - 20]) {
+      assert.deepEqual(b.hit({ x, y }, true), { kind: 'split', index: 1 })
+    }
+    assert.deepEqual(b.hit({ x, y: height - 30 }, true), { kind: 'remove', index: 2 })
+  }
+})
+
 test('effective audio changes include temporary solo and restoration, but ignore disabled edits', () => {
   const b = new Bands()
   const initial = b.settings()

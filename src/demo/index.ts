@@ -99,7 +99,10 @@ export function mount(reduced: MediaQueryList) {
 
   function selectOutput(value: string) {
     player.bypass = value === 'dry'
-    if (!player.bypass) player.preset = Number(value)
+    if (!player.bypass) {
+      player.preset = Number(value)
+      bands.loadPreset(player.preset)
+    }
     player.sync()
   }
   buttons.forEach(button => button.addEventListener('click', () => {
@@ -112,7 +115,8 @@ export function mount(reduced: MediaQueryList) {
   })
   bypass.addEventListener('click', () => {
     owner = comparison
-    selectOutput(player.bypass ? String(player.preset) : 'dry')
+    player.bypass = !player.bypass
+    player.sync()
   })
   seek.addEventListener('input', () => player.seek(seek.valueAsNumber))
 

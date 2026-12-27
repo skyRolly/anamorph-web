@@ -1,6 +1,14 @@
+import { initialPreset, presets } from './catalog.ts'
+
 export const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(high, x))
 const defaults = [180, 800, 3000]
 const gap = 46
+
+// In PresetManager only Wide Master overrides the per-band width defaults.
+// The global Width of each preset is already in its audio render.
+function factoryWidths(preset: number) {
+  return presets[preset] === 'Wide Master' ? [.9, 1, 1, 1.25] : [1, 1, 1, 1]
+}
 
 // The plug-in's ruler isn't a straight log axis. Interpolate its measured anchors
 // with cubic Hermite segments in log Hz. Use the same curve for drag and paint.
@@ -85,7 +93,7 @@ function project(xs: number[], pin: number, width: number, mode: 'drag' | 'inser
 
 export class Bands implements BandSettings {
   splits = defaults.slice()
-  widths = [.9, 1, 1, 1.25]
+  widths = factoryWidths(initialPreset)
   solo = 0
   preview = -1
   enabled = true
@@ -95,6 +103,14 @@ export class Bands implements BandSettings {
   get mask() { return this.preview < 0 ? this.solo : 1 << this.preview }
   get positions() { return this.splits.map(hz => xAt(hz, this.width)) }
   get edges() { return [1, ...this.positions, this.width - 1] }
+
+  loadPreset(preset: number) {
+    this.splits = defaults.slice()
+    this.widths = factoryWidths(preset)
+    this.solo = 0
+    this.preview = -1
+    this.enabled = true
+  }
 
   // Typed limits can collapse the first or last band. Keep the targets in
   // band order and space their centres 24 px apart, even at an edge.
@@ -123,7 +139,17 @@ export class Bands implements BandSettings {
     ))
   }
 
-  hit({ x, y }: Point, touch = false): Control {
+  // The painted 15 px label overlaps the enlarged touch target of the ×.
+  // Use its full height for both taps, including rounded touch coordinates.
+  frequencyLabel({ x, y }: Point) {
+    if (Math.abs(y - (this.height - 14.5)) > 7.5) return -1
+    return this.positions.findIndex(px => Math.abs(x - px) < 22)
+  }
+
+  hit(point: Point, touch = false): Control {
+    const label = this.frequencyLabel(point)
+    if (label >= 0) return { kind: 'split', index: label }
+    const { x, y } = point
     const edges = this.edges
     const b = this.positions.filter(px => x >= px).length
     const close = this.positions.findIndex(px => Math.abs(x - px) < (touch ? 12 : 7))

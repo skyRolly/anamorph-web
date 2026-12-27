@@ -102,7 +102,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   }
 
   function doubleClick(p: Point) {
-    const i = model.positions.findIndex(x => Math.abs(x - p.x) < 22 && Math.abs(p.y - (model.height - 14.5)) < 6.5)
+    const i = model.frequencyLabel(p)
     if (i >= 0) edit(i)
     else reset(model.hit(p))
   }
@@ -122,11 +122,6 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     const target = model.hit(p, e.pointerType === 'touch')
     hover(target, p.x)
     if (e.altKey && target.kind !== 'solo') return reset(target)
-    const chip = model.positions.findIndex(x => Math.abs(p.x - x) < 22 && Math.abs(p.y - model.height + 14.5) < 6.5)
-    if (chip >= 0 && target.kind !== 'remove') {
-      target.kind = 'split'
-      target.index = chip
-    }
     if (target.kind === 'add') {
       model.add(target.index, view.addX)
       target.kind = 'split'
@@ -264,7 +259,6 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
 
   power.addEventListener('click', () => {
     model.enabled = !model.enabled
-    power.setAttribute('aria-checked', String(model.enabled))
     changed()
   })
 
@@ -306,6 +300,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   // technology users the same band state without introducing a second editor.
   function syncControls() {
     const { height, edges, splits, widths, removeTargets } = model
+    power.setAttribute('aria-checked', String(model.enabled))
     const available = new Set<string>()
     function place(kind: Control['kind'], i: number, name: string, x: number, y: number) {
       const id = kind + i
@@ -362,5 +357,15 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     view.resize(canvas)
     syncControls()
   }
-  return { view, resize, cancel, settings: () => sound }
+
+  function loadPreset(preset: number) {
+    // Install the new snapshot before cancelling any held solo. The player
+    // will switch the render and its band settings together in one sync.
+    model.loadPreset(preset)
+    sound = model.settings()
+    cancel()
+    view.sweep = true
+    syncControls()
+  }
+  return { view, resize, cancel, loadPreset, settings: () => sound }
 }

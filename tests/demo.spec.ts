@@ -269,11 +269,16 @@ test('all ten choices change the real loop in time, including seek, dry A/B, pau
     expect(start.to - start.from).toBeCloseTo(duration, 4)
     expect(start.offset - start.from).toBeCloseTo((position + start.when - first.when) % duration, 1)
   }
-  await page.locator('.bypass').click()
-  await expect(page.locator('.bypass')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.bypass')).toHaveCSS('background-color', 'rgb(215, 113, 105)')
+  const bypass = page.locator('.bypass')
+  await bypass.click()
+  await expect(bypass).toHaveAttribute('aria-pressed', 'true')
+  await expect(bypass).toHaveCSS('background-color', 'rgb(17, 36, 51)')
   await page.mouse.move(5, 5)
-  await expect(page.locator('.bypass')).toHaveCSS('background-color', 'rgb(208, 88, 78)')
+  await expect(bypass).toHaveCSS('color', 'rgb(255, 162, 153)')
+  await expect(bypass).toHaveCSS('border-color', 'rgb(173, 94, 87)')
+  await expect(bypass).toHaveCSS('background-color', 'rgb(46, 28, 26)')
+  await expect(bypass).toHaveCSS('background-image', 'none')
+  await expect(bypass).toHaveCSS('box-shadow', 'none')
   expect((await probe()).starts.at(-1)!.from).toBeCloseTo(loopStart(-1, first.length), 4)
   await play.click()
   await expect.poll(async () => (await probe()).state).toBe('suspended')
@@ -364,8 +369,12 @@ test('editing the shared band stage preserves each preset, bypass and transport 
   expect((await read()).ramps).toBeGreaterThan(hold.ramps)
   const width = page.locator('.width').first()
   for (const [i, name] of presets.entries()) {
+    const count = (await read()).starts.length
     await selection.selectOption(String(i))
     const start = await read()
+    expect(start.starts).toHaveLength(count + 1)
+    await expect(split).toHaveAttribute('aria-valuenow', '800')
+    await expect(width).toHaveAttribute('aria-valuenow', name === 'Wide Master' ? '90' : '100')
     await width.press('ArrowUp')
     await split.press('ArrowRight')
     await expect(page.getByRole('radio', { name, exact: true })).toBeChecked()
@@ -385,13 +394,81 @@ test('editing the shared band stage preserves each preset, bypass and transport 
   expect((await read()).starts).toEqual(dry.starts)
   await page.locator('.bypass').click()
   await expect(selection).toHaveValue('9')
-  await expect(width).toHaveAttribute('aria-valuenow', '99')
+  await expect(width).toHaveAttribute('aria-valuenow', '100')
+  await expect(page.locator('.split')).toHaveCount(2)
   await page.locator('[data-demo=bands] .play').click()
   await expect(page.locator('.play[aria-label^=Play]')).toHaveCount(3)
   await page.locator('[data-demo=scope] .play').click()
   await expect(page.locator('.play.playing')).toHaveCount(3)
   await page.locator('[data-demo=compare] .play').click()
   await expect.poll(async () => (await read()).state).toBe('suspended')
+})
+
+test('a preset recall replaces the whole band state, while source changes and Bypass preserve edits', async ({ page }) => {
+  await reveal(page)
+  const selection = page.locator('.scope-preset')
+  const radio = (name: string) => page.getByRole('radio', { name, exact: true })
+  const power = page.locator('.power')
+  const values = (control: string) => page.locator(control).evaluateAll(els =>
+    els.map(el => Number(el.getAttribute('aria-valuenow'))))
+  const edit = async () => {
+    await page.locator('.split').last().press('Delete')
+    await page.locator('.width').first().press('Home')
+    await page.locator('.split').first().press('ArrowRight')
+    await page.locator('.solo').first().press('Enter')
+    await power.click()
+  }
+  const recalled = async (name: string) => {
+    await expect(power).toBeChecked()
+    await expect(page.locator('.solo[aria-pressed=true]')).toHaveCount(0)
+    expect(await values('.split')).toEqual([180, 800, 3000])
+    expect(await values('.width')).toEqual(name === 'Wide Master' ? [90, 100, 100, 125] : [100, 100, 100, 100])
+    await expect(selection.locator('option:checked')).toHaveText(name)
+    await expect(radio(name)).toBeChecked()
+  }
+  await edit()
+  await page.locator('[data-demo=scope] .source').selectOption('drums')
+  await expect(page.locator('[data-demo=scope]')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+  await selection.selectOption('dry')
+  await page.locator('.bypass').click()
+  await expect(power).not.toBeChecked()
+  await expect(page.locator('.solo').first()).toHaveAttribute('aria-pressed', 'true')
+  expect(await values('.width')).toEqual([0, 100, 100])
+  await selection.selectOption({ label: 'Vocal Air' })
+  await recalled('Vocal Air')
+  await edit()
+  await radio('Wide Master').click()
+  await recalled('Wide Master')
+  await edit()
+  await radio('Bass Guard').click()
+  await recalled('Bass Guard')
+  await expect(page.locator('.play.playing')).toHaveCount(0)
+})
+
+test('a double tap at the top of the frequency label opens the editor without deleting a band', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 }, hasTouch: true })
+  try {
+    await reveal(page, 'bands')
+    const plot = page.locator('.plot')
+    await plot.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    const box = (await plot.boundingBox())!
+    const pin = (await page.locator('.split').nth(1).boundingBox())!
+    const x = pin.x + pin.width / 2 + 10
+    const y = box.y + box.height - 20.5
+    await page.touchscreen.tap(x, y)
+    expect(await page.locator('.width').count()).toBe(4)
+    await page.touchscreen.tap(x, y)
+    await expect(page.locator('.frequency')).toBeVisible()
+    await expect(page.locator('.frequency')).toHaveValue('800')
+    await expect(page.locator('.width')).toHaveCount(4)
+    await page.locator('.frequency').press('Escape')
+    await page.touchscreen.tap(x + 2, box.y + box.height - 30)
+    await expect(page.locator('.width')).toHaveCount(3)
+    await expect(page.locator('.split').last()).toHaveAttribute('aria-valuenow', '3000')
+  } finally {
+    await page.close()
+  }
 })
 
 test('touching the first remove mark at 20 Hz removes the low band, not its neighbour', async ({ browser, baseURL }) => {
