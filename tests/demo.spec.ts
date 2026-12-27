@@ -586,6 +586,42 @@ test('native Undo keeps the original split precision on Enter and blur', async (
   await expect(split).toHaveAttribute('aria-valuenow', '180')
 })
 
+test('Undo distinguishes a retyped frequency from the same untouched label', async ({ page }) => {
+  await reveal(page, 'bands')
+  const split = page.locator('.plot .split').first()
+  const input = page.locator('.frequency')
+  await split.press('Enter')
+  await input.fill('9')
+  await input.selectText()
+  await input.press('ControlOrMeta+c')
+  await input.press('Escape')
+
+  for (const undos of [1, 2]) {
+    await split.press('Enter')
+    await input.fill('180.25')
+    await input.press('Enter')
+    await split.press('Enter')
+    await page.keyboard.type('180')
+    await input.press('Shift+ArrowLeft')
+    await input.press('ControlOrMeta+v')
+    await expect(input).toHaveValue('189')
+    for (let n = 0; n < undos; n++) {
+      await input.press('ControlOrMeta+z')
+      await expect(input).toHaveValue('180')
+    }
+    await input.press('Enter')
+    await expect(split).toHaveAttribute('aria-valuenow', undos === 1 ? '180' : '180.25')
+  }
+
+  // A single typing operation can also pass through "180" on its way to "1809".
+  await split.press('Enter')
+  await page.keyboard.type('1809')
+  await input.press('ControlOrMeta+z')
+  await expect(input).toHaveValue('180')
+  await input.press('Tab')
+  await expect(split).toHaveAttribute('aria-valuenow', '180.25')
+})
+
 // Locate the rendered digits independently of the model. The red channel
 // distinguishes their white text from the teal lines and dim ruler.
 async function frequencyInk(page: Page) {
