@@ -49,7 +49,7 @@ function monitor(ctx: AudioContext) {
 }
 
 function voice(ctx: AudioContext, buffer: AudioBuffer, destination: AudioNode, preset: number,
-  position: number, bands?: BandSettings) {
+  offset: number, bands?: BandSettings, previous?: { start: number, stop(time: number): void }) {
   const source = ctx.createBufferSource()
   source.buffer = buffer
   source.loop = true
@@ -57,22 +57,25 @@ function voice(ctx: AudioContext, buffer: AudioBuffer, destination: AudioNode, p
   source.loopEnd = source.loopStart + duration
   const bank = bands && crossover(ctx, source, bands)
   const level = ctx.createGain()
-  const now = ctx.currentTime
-  level.gain.setValueAtTime(0, now)
-  level.gain.linearRampToValueAtTime(1, now + .016)
   const output = bank?.output ?? source
   output.connect(level)
   level.connect(destination)
-  source.start(now, source.loopStart + position)
+  // Building the filters can span several audio frames. Keep the original loop
+  // clock and schedule both sides of the crossfade at the same instant.
+  const now = ctx.currentTime
+  const start = previous?.start ?? now - offset
+  previous?.stop(now)
+  level.gain.setValueAtTime(0, now)
+  level.gain.linearRampToValueAtTime(1, now + .016)
+  source.start(now, source.loopStart + (now - start) % duration)
   source.onended = () => {
     source.disconnect()
     output.disconnect()
     level.disconnect()
   }
   return {
-    bank, start: now - position,
-    stop() {
-      const t = ctx.currentTime
+    bank, start,
+    stop(t = ctx.currentTime) {
       const current = level.gain.value
       level.gain.cancelScheduledValues(t)
       level.gain.setValueAtTime(current, t)
@@ -190,14 +193,13 @@ export class Player {
   }
 
   sync() {
-    this.remember()
     this.frozen = false
     if (this.playing && this.buffer) {
       // Multiband follows the selected factory render. Only global Bypass
       // skips both stages and plays the unprocessed loop.
       this.current = voice(this.ctx!, this.buffer, this.monitor!.input, this.render, this.offset,
-        this.bypass ? undefined : this.settings())
-    }
+        this.bypass ? undefined : this.settings(), this.current)
+    } else this.remember()
     this.notify()
   }
 

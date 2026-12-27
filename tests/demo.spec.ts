@@ -261,13 +261,17 @@ test('all ten choices change the real loop in time, including seek, dry A/B, pau
   await expect.poll(async () => Number(await seek.inputValue())).toBeGreaterThan(position)
   const [first] = (await probe()).starts
   expect(first.offset - first.from).toBeCloseTo(position)
+  const origin = first.when - position
+  const expectAligned = (voice: Start) => {
+    expect(voice.offset - voice.from).toBeCloseTo((voice.when - origin) % duration, 5)
+  }
   for (const [i, name] of presets.entries()) {
     await page.getByRole('radio', { name, exact: true }).check()
     const start = (await probe()).starts.at(-1)!
     expect(start.loop).toBe(true)
     expect(start.from).toBeCloseTo(loopStart(i, start.length), 4)
     expect(start.to - start.from).toBeCloseTo(duration, 4)
-    expect(start.offset - start.from).toBeCloseTo((position + start.when - first.when) % duration, 1)
+    expectAligned(start)
   }
   const bypass = page.locator('.bypass')
   await bypass.click()
@@ -281,12 +285,20 @@ test('all ten choices change the real loop in time, including seek, dry A/B, pau
   await expect(bypass).toHaveCSS('background-color', 'rgb(46, 28, 26)')
   await expect(bypass).toHaveCSS('background-image', 'none')
   await expect(bypass).toHaveCSS('box-shadow', 'none')
-  expect((await probe()).starts.at(-1)!.from).toBeCloseTo(loopStart(-1, first.length), 4)
+  const dry = (await probe()).starts.at(-1)!
+  expect(dry.from).toBeCloseTo(loopStart(-1, first.length), 4)
+  expectAligned(dry)
+  await bypass.click()
+  const wet = (await probe()).starts.at(-1)!
+  expect(wet.from).toBeCloseTo(loopStart(presets.length - 1, first.length), 4)
+  expectAligned(wet)
+  await bypass.click()
   await play.click()
   await expect.poll(async () => (await probe()).state).toBe('suspended')
   const paused = Number(await seek.inputValue())
   await play.click()
   const restarted = (await probe()).starts.at(-1)!
+  expect(restarted.from).toBeCloseTo(dry.from, 4)
   expect(restarted.offset - restarted.from).toBeCloseTo(paused, 1)
   await expect.poll(async () => (await probe()).time).toBeGreaterThan(restarted.when + .05)
   await page.locator('details:has([data-demo=compare]) summary').click()
