@@ -97,9 +97,12 @@ export function mount(reduced: MediaQueryList) {
     schedule()
   }
 
-  function selectOutput(value: string) {
+  function selectOutput(control: HTMLInputElement | HTMLSelectElement) {
+    const { value } = control
+    // Returning in the scope picker releases Bypass. A preset button always recalls its settings.
+    const resume = control === preset && player.bypass && value === String(player.preset)
     player.bypass = value === 'dry'
-    if (!player.bypass) {
+    if (!player.bypass && !resume) {
       player.preset = Number(value)
       bands.loadPreset(player.preset)
     }
@@ -107,11 +110,11 @@ export function mount(reduced: MediaQueryList) {
   }
   buttons.forEach(button => button.addEventListener('click', () => {
     owner = comparison
-    selectOutput(button.value)
+    selectOutput(button)
   }))
   preset.addEventListener('change', () => {
     owner = vectorscope
-    selectOutput(preset.value)
+    selectOutput(preset)
   })
   bypass.addEventListener('click', () => {
     owner = comparison
