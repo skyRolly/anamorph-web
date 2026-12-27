@@ -555,6 +555,20 @@ test('frequency commits distinguish untouched labels, retyped values and constra
   expect(await values()).toEqual(before)
 })
 
+// Locate the rendered digits independently of the model. The red channel
+// distinguishes their white text from the teal lines and dim ruler.
+async function frequencyInk(page: Page) {
+  return page.locator('.plot canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const scale = canvas.width / canvas.clientWidth
+    const { data } = canvas.getContext('2d')!.getImageData(0, canvas.height - Math.round(21 * scale),
+      canvas.width, Math.round(13 * scale))
+    const xs = []
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 175) xs.push((i / 4) % canvas.width)
+    const left = Math.min(...xs) / scale, right = (1 + Math.max(...xs)) / scale
+    return { center: (left + right) / 2, span: right - left }
+  })
+}
+
 test('pushed endpoint labels stay legible and open the right split on touch', async ({ browser, baseURL }) => {
   const page = await browser.newPage({
     baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'reduce',
@@ -575,17 +589,9 @@ test('pushed endpoint labels stay legible and open the right split on touch', as
       await expect(endpoint).toHaveAttribute('aria-valuenow', right ? '20000' : '20')
       await endpoint.focus()
       await settle(page)
-      // Measure the bright text, excluding the teal line and the dim ruler.
-      const span = await plot.locator('canvas').evaluate((canvas: HTMLCanvasElement, right) => {
-        const scale = canvas.width / canvas.clientWidth
-        const w = Math.round(40 * scale)
-        const { data } = canvas.getContext('2d')!.getImageData(right ? canvas.width - w : 0,
-          canvas.height - Math.round(21 * scale), w, Math.round(13 * scale))
-        const xs = []
-        for (let i = 0; i < data.length; i += 4) if (data[i] > 145) xs.push((i / 4) % w)
-        return (Math.max(...xs) - Math.min(...xs)) / scale
-      }, right)
+      const { center, span } = await frequencyInk(page)
       expect(span).toBeGreaterThan(right ? 21 : 7)
+      expect(Math.abs(center - (right ? box.width - 20 : 20))).toBeLessThan(1)
       const x = box.x + (right ? box.width - 29 : 29)
       const y = box.y + box.height - 15
       await page.touchscreen.tap(x, y)
@@ -593,6 +599,45 @@ test('pushed endpoint labels stay legible and open the right split on touch', as
       await expect(input).toHaveValue(right ? '20.00k' : '20')
       await input.press('Escape')
       await expect(splits).toHaveCount(3)
+    }
+  } finally {
+    await page.close()
+  }
+})
+
+test('after narrowing a packed plot each visible frequency opens its own split', async ({ browser, baseURL }) => {
+  const desktop = { width: 1440, height: 900 }
+  const page = await browser.newPage({ baseURL, viewport: desktop, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'reduce' })
+  try {
+    await reveal(page, 'bands')
+    const plot = page.locator('.plot')
+    const splits = plot.locator('.split')
+    const input = plot.locator('.frequency')
+    const values = () => splits.evaluateAll(els => els.map(el => el.getAttribute('aria-valuenow')))
+    for (const right of [true, false]) {
+      await page.setViewportSize(desktop)
+      await settle(page)
+      expect(Math.round((await plot.boundingBox())!.width)).toBe(904)
+      await splits.nth(right ? 0 : 2).press('Enter')
+      await input.fill(right ? '20 kHz' : '20 Hz')
+      await input.press('Enter')
+      const original = await values()
+      await page.setViewportSize({ width: 390, height: 844 })
+      await plot.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      await settle(page)
+      const box = (await plot.boundingBox())!
+      expect(Math.round(box.width)).toBe(339)
+      const expected = right ? ['11.41k', '15.12k', '20.00k'] : ['20', '36', '59']
+      for (const i of right ? [2, 1, 0] : [0, 1, 2]) {
+        await splits.nth(i).focus()
+        await settle(page)
+        const { center, span } = await frequencyInk(page)
+        expect(span).toBeGreaterThan(7)
+        for (let tap = 0; tap < 2; tap++) await page.touchscreen.tap(box.x + center, box.y + box.height - 15)
+        await expect(input).toHaveValue(expected[i])
+        await input.press('Escape')
+        expect(await values()).toEqual(original)
+      }
     }
   } finally {
     await page.close()

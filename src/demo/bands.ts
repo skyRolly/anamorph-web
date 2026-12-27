@@ -3,6 +3,7 @@ import { initialPreset, presets } from './catalog.ts'
 export const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(high, x))
 const defaults = [180, 800, 3000]
 const gap = 46
+export const labelWidth = 38
 
 // In PresetManager only Wide Master overrides the per-band width defaults.
 // The global Width of each preset is already in its audio render.
@@ -46,8 +47,18 @@ export function frequency(x: number, width: number) {
 
 export const formatHz = (hz: number) => hz >= 1000 ? (hz / 1000).toFixed(2) + 'k' : String(Math.round(hz))
 
-// Keep the readout inside the plot without shifting the actual crossover.
-export const labelX = (x: number, width: number, half = 19) => clamp(x, 1 + half, width - 1 - half)
+// Reserve space for the remaining targets before placing each one. This
+// keeps their order even when several splits crowd the same plot edge.
+function targetCenters(xs: number[], width: number, size: number) {
+  if (!xs.length) return []
+  const step = Math.min(size, (width - 2) / xs.length)
+  let next = 1 + step / 2
+  return xs.map((x, i) => {
+    const center = clamp(x, next, width - 1 - step * (xs.length - i - .5))
+    next = center + step
+    return center
+  })
+}
 
 export function parseHz(input: string) {
   const cleaned = input.toLowerCase().replace(/[^\p{L}\p{N}.\-]/gu, '').replace(/(?!^)-/g, '')
@@ -110,6 +121,10 @@ export class Bands implements BandSettings {
   get positions() { return this.splits.map(hz => xAt(hz, this.width)) }
   get edges() { return [1, ...this.positions, this.width - 1] }
 
+  labelCenters(positions = this.positions) {
+    return targetCenters(positions, this.width, labelWidth)
+  }
+
   loadPreset(preset: number) {
     this.splits = defaults.slice()
     this.widths = factoryWidths(preset)
@@ -122,15 +137,8 @@ export class Bands implements BandSettings {
   // band order and space their centres 24 px apart, even at an edge.
   get removeTargets(): Point[] {
     if (!this.splits.length) return []
-    const edges = this.edges
-    const size = Math.min(24, (this.width - 2) / this.widths.length)
-    let next = 1 + size / 2
-    return this.widths.map((_, i) => {
-      const last = this.width - 1 - size * (this.widths.length - i - .5)
-      const x = clamp(edges[i] + 12, next, last)
-      next = x + size
-      return { x, y: this.height - 30 }
-    })
+    const xs = [1, ...this.positions].map(x => x + 12)
+    return targetCenters(xs, this.width, 24).map(x => ({ x, y: this.height - 30 }))
   }
 
   settings(): BandSettings {
@@ -149,11 +157,11 @@ export class Bands implements BandSettings {
   // Use its full height for both taps, including rounded touch coordinates.
   frequencyLabel({ x, y }: Point) {
     if (Math.abs(y - (this.height - 14.5)) > 7.5) return -1
-    // Edge labels can overlap a neighbour's hit area. Prefer the closest
-    // label while keeping each line reachable after a narrow resize.
+    // In the label row a neighbouring line can run through the text.
+    // Only the readout centres determine which editor opens.
     let index = -1, distance = 22
-    this.positions.forEach((px, i) => {
-      const d = Math.min(Math.abs(x - px), Math.abs(x - labelX(px, this.width)))
+    this.labelCenters().forEach((px, i) => {
+      const d = Math.abs(x - px)
       if (d < distance) {
         index = i
         distance = d

@@ -1,5 +1,5 @@
 import { Columns, Spectrum } from './analysis.ts'
-import { Bands, clamp, formatHz, labelX, widthY, xAt, type Control } from './bands.ts'
+import { Bands, clamp, formatHz, labelWidth, widthY, xAt, type Control } from './bands.ts'
 import { alpha, blue, dim, fit, gradient, line, mix, panel, teal, text, type Context } from './graphics.ts'
 
 const ticks = [60, 100, 300, 600, 1000, 3000, 6000, 10000]
@@ -136,9 +136,9 @@ function pin(g: Context, x: number, h: number, active: number, held: number, dro
   g.restore()
 }
 
-function chip(g: Context, width: number, position: number, y: number, value: number, a: number, adding = false) {
-  const half = adding ? 23 : 19
-  const x = labelX(position, width, half)
+const addHalfWidth = 23
+function chip(g: Context, x: number, y: number, value: number, a: number, adding = false) {
+  const half = adding ? addHalfWidth : labelWidth / 2
   g.fillStyle = alpha('#161a21', .9 * a)
   g.beginPath()
   g.roundRect(x - half, y - 7, 2 * half, 15, 3)
@@ -238,7 +238,8 @@ export class Imager {
     if (!g || !columns) return
     const { width: w, height: h, mask, removeTargets } = m
     const ruler = h - 15
-    const edges = [1, ...splits.map(f => xAt(f, w)), w - 1]
+    const positions = splits.map(f => xAt(f, w))
+    const edges = [1, ...positions, w - 1]
     const colors = widths.map(v => mix(blue, teal, v / 2))
     const [add, hover, enabled, soloCurve] = this.ui
     g.clearRect(0, 0, w, h)
@@ -312,11 +313,11 @@ export class Imager {
         line(g, target.x + 4.5, target.y - 4.5, target.x - 4.5, target.y + 4.5, c, 1.6)
       }
     })
-    splits.forEach((hz, i) => {
-      const drop = this.dropping && this.pressed?.index === i
-      const x = edges[i + 1]
-      pin(g, x, h, this.handle[i], this.press[i], drop)
-      if (this.handle[i] > .05 && this.editing !== i && !drop) chip(g, w, x, ruler, hz, this.handle[i])
+    const dropping = this.dropping ? this.pressed?.index : undefined
+    positions.forEach((x, i) => pin(g, x, h, this.handle[i], this.press[i], dropping === i))
+    // Paint readouts above every line, including neighbours after a resize.
+    m.labelCenters(positions).forEach((x, i) => {
+      if (this.handle[i] > .05 && this.editing !== i && dropping !== i) chip(g, x, ruler, splits[i], this.handle[i])
     })
     if (add > .02 && splits.length < 3 && !this.pressed) {
       const x = this.addX
@@ -325,7 +326,7 @@ export class Imager {
       g.setLineDash([3, 3])
       line(g, x, 20, x, ruler - 9, alpha(teal, .55 * add), 1.3)
       g.setLineDash([])
-      chip(g, w, x, ruler, columns.hz[Math.round(x * 2)], add, true)
+      chip(g, clamp(x, 1 + addHalfWidth, w - 1 - addHalfWidth), ruler, columns.hz[Math.round(x * 2)], add, true)
     }
     if (enabled < .999) {
       g.fillStyle = alpha('#0e1014', .5 * (1 - enabled))

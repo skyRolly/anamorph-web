@@ -81,7 +81,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     // The label is rounded. Only an explicit edit should commit that rounding.
     textEdited = false
     input.defaultValue = input.value = formatHz(model.splits[i])
-    input.style.left = clamp(model.positions[i] - 28, 0, model.width - 56) + 'px'
+    input.style.left = clamp(model.labelCenters()[i] - 28, 0, model.width - 56) + 'px'
     input.hidden = false
     input.focus({ preventScroll: true })
     input.select()

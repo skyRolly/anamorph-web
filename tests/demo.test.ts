@@ -209,6 +209,27 @@ test('frequency labels take priority only at the edge of a touch removal target'
   }
 })
 
+test('each packed readout owns its full width at either end after resizing', () => {
+  for (const count of [1, 2, 3]) for (const right of [true, false]) {
+    const b = new Bands()
+    while (b.splits.length > count) b.remove(b.splits.length)
+    b.setFrequency(right ? 0 : count - 1, right ? 20000 : 20)
+    const original = b.settings()
+    for (const width of [904, 339, 268]) {
+      b.width = width
+      const centers = b.labelCenters()
+      assert.equal(centers.length, count)
+      for (const [index, center] of centers.entries()) {
+        assert.ok(center >= 20 && center <= width - 20)
+        for (const dx of [-18, 0, 18]) {
+          assert.deepEqual(b.hit({ x: center + dx, y: b.height - 15 }, true), { kind: 'split', index })
+        }
+      }
+      assert.deepEqual(b.settings(), original)
+    }
+  }
+})
+
 test('effective audio changes include temporary solo and restoration, but ignore disabled edits', () => {
   const b = new Bands()
   const initial = b.settings()
