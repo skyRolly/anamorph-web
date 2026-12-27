@@ -60,6 +60,18 @@ function targetCenters(xs: number[], width: number, size: number) {
   })
 }
 
+function nearest(xs: number[], x: number, reach: number) {
+  let index = -1
+  xs.forEach((px, i) => {
+    const distance = Math.abs(x - px)
+    if (distance < reach) {
+      index = i
+      reach = distance
+    }
+  })
+  return index
+}
+
 export function parseHz(input: string) {
   const cleaned = input.toLowerCase().replace(/[^\p{L}\p{N}.\-]/gu, '').replace(/(?!^)-/g, '')
   const match = /^(-?(?:\d+\.?\d*|\.\d+))(k|khz|hz)?$/.exec(cleaned)
@@ -159,24 +171,21 @@ export class Bands implements BandSettings {
     if (Math.abs(y - (this.height - 14.5)) > 7.5) return -1
     // In the label row a neighbouring line can run through the text.
     // Only the readout centres determine which editor opens.
-    let index = -1, distance = 22
-    this.labelCenters().forEach((px, i) => {
-      const d = Math.abs(x - px)
-      if (d < distance) {
-        index = i
-        distance = d
-      }
-    })
-    return index
+    return nearest(this.labelCenters(), x, 22)
   }
 
-  hit(point: Point, touch = false): Control {
-    const label = this.frequencyLabel(point)
-    if (label >= 0) return { kind: 'split', index: label }
+  hit(point: Point, touch = false, labelVisible?: (index: number) => boolean): Control {
     const { x, y } = point
-    const edges = this.edges
-    const b = this.positions.filter(px => x >= px).length
-    const close = this.positions.findIndex(px => Math.abs(x - px) < (touch ? 12 : 7))
+    const positions = this.positions
+    const close = nearest(positions, x, touch ? 12 : 7)
+    const label = this.frequencyLabel(point)
+    if (label >= 0) {
+      // A displaced readout owns a drag over another line only while painted.
+      // Double taps resolve the readout separately, even between touch releases.
+      return { kind: 'split', index: close >= 0 && !labelVisible?.(label) ? close : label }
+    }
+    const edges = [1, ...positions, this.width - 1]
+    const b = positions.filter(px => x >= px).length
     const offset = x - edges[b]
     const span = edges[b + 1] - edges[b]
     if (span > 30 && Math.abs(offset - span / 2) <= (touch ? 15 : 9) && Math.abs(y - 11.5) <= (touch ? 12 : 7.5)) {

@@ -222,10 +222,29 @@ test('each packed readout owns its full width at either end after resizing', () 
       for (const [index, center] of centers.entries()) {
         assert.ok(center >= 20 && center <= width - 20)
         for (const dx of [-18, 0, 18]) {
-          assert.deepEqual(b.hit({ x: center + dx, y: b.height - 15 }, true), { kind: 'split', index })
+          const point = { x: center + dx, y: b.height - 15 }
+          assert.equal(b.frequencyLabel(point), index)
+          assert.deepEqual(b.hit(point, true, i => i === index), { kind: 'split', index })
         }
       }
       assert.deepEqual(b.settings(), original)
+    }
+  }
+})
+
+test('bare split lines take a drag even inside another readout after narrowing', () => {
+  for (const right of [true, false]) {
+    const b = new Bands()
+    b.setFrequency(right ? 0 : 2, right ? 20000 : 20)
+    for (const width of [339, 278]) {
+      b.width = width
+      for (const [index, x] of b.positions.entries()) {
+        for (const dx of [-4, 0, 4]) {
+          if (x + dx < 0 || x + dx >= width) continue
+          const p = { x: x + dx, y: b.height - 15 }
+          for (const touch of [false, true]) assert.deepEqual(b.hit(p, touch), { kind: 'split', index })
+        }
+      }
     }
   }
 })

@@ -24,6 +24,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   const power = root.querySelector('button')!
   const model = new Bands()
   const view = new Imager(model)
+  const hit = (p: Point, touch = false) => model.hit(p, touch, view.labelVisible)
   let keyboardEdit = false
   let textEdited = false
   let gesture: Gesture | undefined
@@ -105,7 +106,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   function doubleClick(p: Point) {
     const i = model.frequencyLabel(p)
     if (i >= 0) edit(i)
-    else reset(model.hit(p))
+    else reset(hit(p))
   }
 
   function hold() {
@@ -120,7 +121,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     closeInput(true)
     wheel = undefined
     const p = point(e)
-    const target = model.hit(p, e.pointerType === 'touch')
+    const target = hit(p, e.pointerType === 'touch')
     hover(target, p.x)
     if (e.altKey && target.kind !== 'solo') return reset(target)
     if (target.kind === 'add') {
@@ -143,7 +144,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     const drag = gesture, target = view.pressed
     if (!drag || !target) {
       if (wheel && Math.hypot(p.x - wheel.anchor.x, p.y - wheel.anchor.y) > 3) wheel = undefined
-      hover(model.hit(p, e.pointerType === 'touch'), p.x)
+      hover(hit(p, e.pointerType === 'touch'), p.x)
       return
     }
     if (e.pointerId !== drag.pointer) return
@@ -176,8 +177,8 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     const { pointer, alt, origin } = gesture
     const p = e && point(e)
     if (p) {
-      const hit = model.hit(p, e!.pointerType === 'touch')
-      if (target.kind === 'remove' && hit.kind === 'remove' && hit.index === target.index) model.remove(target.index)
+      const end = hit(p, e!.pointerType === 'touch')
+      if (target.kind === 'remove' && end.kind === 'remove' && end.index === target.index) model.remove(target.index)
       if (target.kind === 'split' && view.dropping) model.remove(target.index + 1)
       if (target.kind === 'solo' && model.preview < 0) model.toggleSolo(target.index, alt)
     }
@@ -186,7 +187,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     view.held = view.dropping = false
     if (plot.hasPointerCapture(pointer)) plot.releasePointerCapture(pointer)
     const inside = p && p.x >= 0 && p.x <= model.width && p.y >= 0 && p.y <= model.height
-    hover(inside && e?.pointerType !== 'touch' ? model.hit(p) : undefined, p?.x)
+    hover(inside && e?.pointerType !== 'touch' ? hit(p) : undefined, p?.x)
     changed()
     if (e?.pointerType === 'touch' && p && Math.hypot(p.x - origin.x, p.y - origin.y) < 6) {
       if (tap && e.timeStamp - tap.time < 350 && Math.hypot(p.x - tap.point.x, p.y - tap.point.y) < 12) {

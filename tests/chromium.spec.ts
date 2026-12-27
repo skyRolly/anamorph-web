@@ -65,6 +65,43 @@ test('a real 200% Chromium zoom reflows text and keeps the opening, downloads an
   }
 })
 
+test('a touch drag off a bare split line removes its own band after narrowing', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({
+    baseURL, hasTouch: true, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce',
+  })
+  try {
+    await page.goto('./#features')
+    await page.locator('details:has([data-demo=bands]) summary').click()
+    const plot = page.locator('.plot')
+    const splits = plot.locator('.split')
+    const input = plot.locator('.frequency')
+    await expect(splits).toHaveCount(3)
+    expect(Math.round((await plot.boundingBox())!.width)).toBe(904)
+    await splits.first().press('Enter')
+    await input.fill('20 kHz')
+    await input.press('Enter')
+    await splits.first().blur()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await plot.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    const box = (await plot.boundingBox())!
+    expect(Math.round(box.width)).toBe(339)
+    // The first line is at x ≈ 304, under the last readout when it is shown.
+    const pin = (await splits.first().boundingBox())!
+    const x = pin.x + pin.width / 2, bottom = box.y + box.height
+    const touch = await page.context().newCDPSession(page)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: bottom - 15 }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: bottom + 70 }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(splits).toHaveCount(2)
+    await expect(splits.first()).toHaveAttribute('aria-valuenow', '15121.99')
+    await expect(splits.last()).toHaveAttribute('aria-valuenow', '20000')
+    await expect(plot.locator('.width').last()).toHaveAttribute('aria-valuenow', '125')
+  } finally {
+    await page.close()
+  }
+})
+
 test('touch swipe drives the reveal and first taps operate native navigation and disclosures', async ({ browser, baseURL }) => {
   const page = await browser.newPage({
     baseURL, isMobile: true, hasTouch: true, deviceScaleFactor: 3, viewport: { width: 390, height: 844 },

@@ -176,6 +176,9 @@ export class Imager {
 
   constructor(model: Bands) { this.model = model }
 
+  labelVisible = (i: number) => this.handle[i] > .05 && this.editing !== i &&
+    !(this.dropping && this.pressed?.index === i)
+
   resize(canvas: HTMLCanvasElement) {
     this.ctx = fit(canvas, this.model.width, this.model.height)
     this.columns = new Columns(this.model.width)
@@ -317,7 +320,7 @@ export class Imager {
     positions.forEach((x, i) => pin(g, x, h, this.handle[i], this.press[i], dropping === i))
     // Paint readouts above every line, including neighbours after a resize.
     m.labelCenters(positions).forEach((x, i) => {
-      if (this.handle[i] > .05 && this.editing !== i && dropping !== i) chip(g, x, ruler, splits[i], this.handle[i])
+      if (this.labelVisible(i)) chip(g, x, ruler, splits[i], this.handle[i])
     })
     if (add > .02 && splits.length < 3 && !this.pressed) {
       const x = this.addX
