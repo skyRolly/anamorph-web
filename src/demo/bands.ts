@@ -96,6 +96,33 @@ export class Bands implements BandSettings {
   get positions() { return this.splits.map(hz => xAt(hz, this.width)) }
   get edges() { return [1, ...this.positions, this.width - 1] }
 
+  // Typed limits can collapse the first or last band. Keep the targets in
+  // band order and space their centres 24 px apart, even at an edge.
+  get removeTargets(): Point[] {
+    if (!this.splits.length) return []
+    const edges = this.edges
+    const size = Math.min(24, (this.width - 2) / this.widths.length)
+    let next = 1 + size / 2
+    return this.widths.map((_, i) => {
+      const last = this.width - 1 - size * (this.widths.length - i - .5)
+      const x = clamp(edges[i] + 12, next, last)
+      next = x + size
+      return { x, y: this.height - 30 }
+    })
+  }
+
+  settings(): BandSettings {
+    return { splits: this.splits.slice(), widths: this.widths.slice(), solo: this.mask, enabled: this.enabled }
+  }
+
+  matches(settings: BandSettings) {
+    return this.enabled === settings.enabled && (!this.enabled || (
+      this.mask === settings.solo && this.splits.length === settings.splits.length &&
+      this.splits.every((v, i) => v === settings.splits[i]) &&
+      this.widths.every((v, i) => v === settings.widths[i])
+    ))
+  }
+
   hit({ x, y }: Point, touch = false): Control {
     const edges = this.edges
     const b = this.positions.filter(px => x >= px).length
@@ -105,8 +132,9 @@ export class Bands implements BandSettings {
     if (span > 30 && Math.abs(offset - span / 2) <= (touch ? 15 : 9) && Math.abs(y - 11.5) <= (touch ? 12 : 7.5)) {
       return { kind: 'solo', index: b }
     }
-    if (this.splits.length && Math.abs(offset - 12) <= (touch ? 10 : 7) &&
-        Math.abs(y - (this.height - 30)) <= (touch ? 10 : 7)) return { kind: 'remove', index: b }
+    const reach = touch ? 10 : 7
+    const remove = this.removeTargets.findIndex(p => Math.abs(x - p.x) <= reach && Math.abs(y - p.y) <= reach)
+    if (remove >= 0) return { kind: 'remove', index: remove }
     if (close >= 0) return { kind: 'split', index: close }
     if (Math.abs(y - widthY(this.widths[b], this.height)) < (touch ? 13 : 8)) return { kind: 'width', index: b }
     return { kind: this.splits.length < 3 && span > 12 ? 'add' : 'empty', index: b }
@@ -118,6 +146,7 @@ export class Bands implements BandSettings {
 
   toggleSolo(index: number, exclusive: boolean) {
     const flag = 1 << index
+    // Native Option-click clears the entire mask on any already-soloed band.
     this.solo = exclusive ? (this.solo & flag ? 0 : flag) : this.solo ^ flag
   }
 

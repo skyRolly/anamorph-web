@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { test, expect, type Page } from '@playwright/test'
+import { frameAt } from '../src/geometry.ts'
 import { move, capture, capturePath, settle, viewports } from './browser.ts'
 import { master, measure, percentile, pixels, ridge } from './optics.ts'
 
@@ -8,6 +9,39 @@ const moments = [
   [0.551, '05-slit'], [0.645, '06-mark'], [0.71, '07-lip'], [0.735, '08-enclosure'],
   [0.804, '09-zoom'], [0.886, '10-name'], [1, '11-downloads'],
 ] as const
+
+test('the Mono poles share the exposure of the adjacent rim through initial separation', async ({ page }) => {
+  await page.goto('./')
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.locator('.opening')).toHaveClass(/motion/)
+    for (const progress of [0, .056, .068]) {
+      await move(page, progress)
+      const { p, scene } = await measure(page)
+      const { x, y, radius } = frameAt(p, scene)
+      const shot = pixels(await page.screenshot(), 1)
+      for (const sign of [-1, 1]) {
+        // Integrate a narrow strip across the crest to avoid sampling just
+        // one antialiased pixel. Subtract the local sky and broad glow.
+        function energy(dx: number) {
+          let light = 0
+          for (let i = -2; i <= 2; i++) {
+            const u = x + dx + i
+            const v = y + sign * Math.sqrt(radius ** 2 - (dx + i) ** 2)
+            const sky = (shot.at(u, v - 10, 1) + shot.at(u, v + 10, 1)) / 2
+            for (let k = -4; k <= 4; k++) light += shot.at(u, v + k, 1) - sky
+          }
+          return light
+        }
+        const neighbours = (energy(-.055 * radius) + energy(.055 * radius)) / 2
+        expect(neighbours).toBeGreaterThan(300)
+        const ratio = energy(0) / neighbours
+        expect(Math.abs(ratio - 1), width + ' at ' + p + ', pole ' + sign).toBeLessThan(.21)
+      }
+    }
+  }
+})
 
 for (const [width, height] of viewports) {
   test(`reveal, landing and feature index at ${width} × ${height}`, async ({ page }) => {

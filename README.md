@@ -37,14 +37,17 @@ npm run review
 
 - `src/geometry.ts` maps measured sticky travel to the pose. Each polar mask changes light along one circle per side. The circles separate horizontally through contact at 0.500. Their radii then change uniformly. Only the isolated sectors receive the master’s radial correction, from 0.588 to 0.612. The transformed cubics and flare anchor are tested against [the centerlines](reference/b0-centerlines.json).
 - `src/light.ts` draws the display-resolution cores, ribbons and gap-driven filament. `src/bloom.ts` accumulates broad haze at quarter resolution. `src/artwork.ts` uses the master body path and edge gradients. A masked copy of the decoded PNG supplies registered detail over an opaque background in one blend. The original unmodified image lands in its measured HTML slot.
+- At Mono, the two semicircles share the light at the top and bottom of the ring. They regain independent highlights as they separate. The platform reflections follow the same reversible progress as the buttons. All three links accept pointer and keyboard input from 58% opacity. In the static layout they are available immediately.
 - `src/main.ts` caches measurements, compensates for backing-store rounding, coalesces changes in animation frames and suspends drawing offscreen. The `#download` target marks the end of sticky travel. With reduced motion, limited space, no JavaScript or a failed canvas, `index.html` and `src/stills.ts` present the artwork in normal flow. `src/disclosures.ts` enhances native summaries. The isolated math in `src/study.ts` has no runtime imports from the site.
 - The [approved B0 master](https://github.com/skyRolly/icon-vector-reconstruction/tree/35cf982f9d2e33bde5c4a1bf84b17205ce1e6b80/assets/anamorph/master) is preserved in [reference/reveal/b0](reference/reveal/b0/). The SVG used for geometry has SHA-256 `9d944b2b04abeb92dddc6840cf949d126162169159e937f23a384160d0db56b4`. The shipped product image, `src/approved/anamorph-rounded-1024.png`, is a byte-for-byte copy with SHA-256 `b7dd6efd377125a08360f1ce2bf5c82450bf05932d70a7c957f329b73bc29b0e`. Vite fingerprints it. The editable SVG, film, studies, references and QA material stay out of the build.
 
 ## Interactive Features
 
-Opening rows 02–04 loads the demo code and one stereo MP3. The initial page and Algorithms row request no audio. Play starts on a user gesture. The three instruments share a source and a loop position. Closing the controlling row or leaving the page pauses playback. A failed audio request can be retried with Play.
+Opening rows 02–04 loads the demo code and one stereo MP3. The initial page and Algorithms row request no audio. Play starts on a user gesture. All three Play/Pause buttons control the same player, source and loop position. Closing the controlling row or leaving the page pauses playback. A failed audio request can be retried with Play.
 
-The behavior reference was the Anamorph 0.11.0 editor at commit `a42270f249415c25ccf51697a1b8c25fa999602e`. The relevant files are `SpectrumImager.cpp`, `Vectorscope.cpp`, `CorrelationMeter.cpp`, `PluginParameters.cpp`, `MultibandWidth.cpp`, `SoloMonitor.cpp` and `PresetManager.cpp`. The website needs no plug-in checkout, binary, external audio service or microphone access.
+Rows 03 and 04 select the same factory preset. Row 02 applies its current Multiband settings to any of the ten renders. Its power switch disables only that stage. Bypass plays the original dry loop and preserves both the preset and the band settings for the return. Opening or cancelling a frequency edit leaves the audio running unchanged.
+
+The behavior reference was the Anamorph 0.11.0 editor at commit `a42270f249415c25ccf51697a1b8c25fa999602e`. The relevant files are `SpectrumImager.cpp`, `Vectorscope.cpp`, `CorrelationMeter.cpp`, `PluginParameters.cpp`, `MultibandWidth.cpp`, `SoloMonitor.cpp` and `PresetManager.cpp`. The split handles follow the rounded glow and flat line junction in `SpectrumImager.cpp`. The active Bypass button uses the red from `LookAndFeel.cpp` (`#d0584e`). The website needs no plug-in checkout, binary, external audio service or microphone access.
 
 ### Multiband
 
@@ -54,14 +57,16 @@ The [band model](src/demo/bands.ts) and [gestures](src/demo/editor.ts) follow th
 | --- | --- |
 | Empty band area | Click or tap to insert a split, then drag in the same gesture. The limit is four bands. |
 | Split | Drag horizontally. Neighbors return on reversal. Hold to show both filter responses. Drag well outside to delete on release. |
-| Frequency label | Double-click or double-tap to edit Hz or kHz. Enter or blur commits. Escape cancels. |
+| Frequency label | Double-click or double-tap to edit Hz or kHz. Enter or blur commits. Escape cancels. Only keyboard-initiated edits return focus to the split handle on Enter or Escape. |
 | Width | Drag vertically over the line for 0–200%. Double-click or Alt/Option-click a line or split to reset it. |
-| Headphones | Click to toggle, Alt/Option-click for exclusive solo, hold for temporary solo or drag to move the band. Release restores the previous solos after a hold or drag. |
-| × | Remove a band. Touch layouts keep these targets visible without hover. |
+| Headphones | Click to toggle. Alt/Option-click an inactive band to isolate it or an active band to clear all solos. Hold for temporary solo or drag to move the band. Release restores the previous solos after a hold or drag. |
+| × | Remove a band. Touch layouts keep these targets visible without hover. The marks stay separate even when a split is typed at 20 Hz or 20 kHz. |
 | Wheel | The dominant axis adjusts the split or width. A wheel burst follows its original target and a drag retains control outside the plot. |
 | Keyboard | Tab reaches the controls. Arrow keys adjust values or move a band, Shift gives larger steps, Home and End reach limits, 0 resets, Enter edits a split and Delete removes it. |
 
-[Web Audio](src/demo/filters.ts) handles the live dry-source edits with fourth-order Linkwitz–Riley crossovers, phase compensation, per-band Mid/Side width and post-processing solo. Large jumps and topology changes crossfade. Browser smoothing and device resampling can differ from the native processor. The vectorscope can monitor this output, bypass or any preset. The [spectrum](src/demo/analysis.ts) uses an 8192-sample Hann window. The [vectorscope](src/demo/scope.ts) plots actual L/R samples with correlation and balance meters. Before playback the displays use a stationary window of the selected loop.
+[Web Audio](src/demo/filters.ts) processes each factory render with fourth-order Linkwitz–Riley crossovers, per-band Mid/Side width and post-processing solo. Large jumps and topology changes crossfade. Two deliberate corrections to the native reference keep the solo sum phase-aligned at each crossover and reserve high-frequency spacing only for active splits. Browser smoothing and device resampling can also differ from the native processor.
+
+The [spectrum](src/demo/analysis.ts) uses an 8192-sample Hann window. The [vectorscope](src/demo/scope.ts) plots the shared output with correlation and balance meters. The [monitor](src/demo/player.ts) derives Mid and Side in the audio graph, so a render boundary between reads cannot turn mono samples into false stereo. Before playback the displays use a stationary window of the selected loop. After the meter taps, a fixed 0.5 playback gain leaves 6 dB of headroom for crossover peaks and 200% Width. This applies equally to every preset and Bypass.
 
 ### Replacing the audition material
 

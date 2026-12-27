@@ -94,31 +94,40 @@ function pin(g: Context, x: number, h: number, active: number, held: number, dro
   const fade = dropping ? .2 : 1
   const a = fade * active, p = fade * held
   const size = 1.2 + .9 * a
-  if (a > .01) {
+  const tip = 20, glow = .55 * a + .3 * p
+  g.save()
+  if (glow > .01) {
+    // SpectrumImager rounds only the nine halo strokes. Their caps extend
+    // behind the pin, while the solid line meets its unoutlined flat base.
+    g.lineCap = 'round'
     for (let i = 8; i >= 0; i--) {
       const t = i / 8
-      const strength = (.55 * a + .3 * p) * Math.exp(-1.9 * t * t) * .4
-      line(g, x, 20, x, h - 3, alpha(teal, strength), 1.4 + t * (13.6 + 5 * p))
+      const strength = glow * Math.exp(-1.9 * t * t) * .4
+      line(g, x, tip, x, h - 3, alpha(teal, strength), 1.4 + t * (13.6 + 5 * p))
     }
   }
-  line(g, x, 20, x, h - 3, alpha(mix(text, teal, a), .45 * fade * (1 - a) + a), size)
+  g.lineCap = 'butt'
+  const opacity = .45 * fade * (1 - a) + a
+  line(g, x, tip, x, h - 3, alpha(mix(text, teal, a / opacity), opacity), size)
   const w = 5 + 1.1 * a + .8 * p
-  g.save()
   g.globalAlpha = fade
   g.beginPath()
-  g.moveTo(x - size / 2, 20)
+  g.moveTo(x - size / 2, tip)
   g.lineTo(x - w, 10 + p)
   g.lineTo(x - w, 5.5)
   g.quadraticCurveTo(x - w, 3, x - w + 2.5, 3)
   g.lineTo(x + w - 2.5, 3)
   g.quadraticCurveTo(x + w, 3, x + w, 5.5)
   g.lineTo(x + w, 10 + p)
-  g.lineTo(x + size / 2, 20)
-  if (a > .02) {
-    g.shadowColor = alpha(teal, .45 * a + .5 * p)
-    g.shadowBlur = 7 + 3 * p
+  g.lineTo(x + size / 2, tip)
+  if (a > .02 || p > .02) {
+    g.shadowColor = alpha(teal, .45 * active + .5 * held)
+    // JUCE applies 2r passes of a three-pixel box blur. Canvas shadowBlur
+    // is twice the Gaussian sigma and ignores the backing-store transform.
+    const radius = Math.floor(7 + 3 * p)
+    g.shadowBlur = 2 * Math.sqrt(4 * radius / 3) * g.getTransform().a
   }
-  g.fillStyle = gradient(g, 3, 10 + p, mix(teal, '#ffffff', .24 + .15 * p), '#22877d')
+  g.fillStyle = gradient(g, 3, 10 + p, mix(teal, '#ffffff', 1 - 1 / (1.35 + .3 * p)), '#22877d')
   g.fill()
   g.shadowBlur = 0
   g.lineWidth = 1
@@ -226,7 +235,7 @@ export class Imager {
   paint() {
     const { ctx: g, columns, widths, splits, model: m } = this
     if (!g || !columns) return
-    const { width: w, height: h, mask } = m
+    const { width: w, height: h, mask, removeTargets } = m
     const ruler = h - 15
     const edges = [1, ...splits.map(f => xAt(f, w)), w - 1]
     const colors = widths.map(v => mix(blue, teal, v / 2))
@@ -294,11 +303,12 @@ export class Imager {
       const x = edges[i], end = edges[i + 1]
       if (end - x > 30) headphones(g, (x + end) / 2, !!(mask & (1 << i)), this.solo[i])
       // A touchscreen cannot reveal the delete targets by hovering.
-      const a = Math.max(this.remove[i], this.touch.matches ? .5 : 0)
+      const a = Math.max(this.remove[i], this.touch.matches || end - x < 24 ? .5 : 0)
       if (a > .02 && splits.length) {
         const c = alpha(mix(dim, '#ffffff', a * .17), .95 * a)
-        line(g, x + 7.5, ruler - 19.5, x + 16.5, ruler - 10.5, c, 1.6)
-        line(g, x + 16.5, ruler - 19.5, x + 7.5, ruler - 10.5, c, 1.6)
+        const target = removeTargets[i]
+        line(g, target.x - 4.5, target.y - 4.5, target.x + 4.5, target.y + 4.5, c, 1.6)
+        line(g, target.x + 4.5, target.y - 4.5, target.x - 4.5, target.y + 4.5, c, 1.6)
       }
     })
     splits.forEach((hz, i) => {

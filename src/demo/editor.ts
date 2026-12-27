@@ -24,6 +24,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   const power = root.querySelector('button')!
   const model = new Bands()
   const view = new Imager(model)
+  let keyboardEdit = false
   let gesture: Gesture | undefined
   let wheel: { target: Control, anchor: Point } | undefined
   let timer: number | undefined
@@ -46,9 +47,14 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   }
 
   const controls = new Map<string, HTMLElement>()
+  let sound = model.settings()
   function changed(sweep = false) {
     view.sweep = sweep
-    updateSound()
+    // Hover, hold and release can redraw controls without changing the sound.
+    if (!model.matches(sound)) {
+      sound = model.settings()
+      updateSound()
+    }
     syncControls()
     repaint()
   }
@@ -65,11 +71,14 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
         changed(true)
       }
     }
-    if (focus) controls.get('split' + i)?.focus({ preventScroll: true })
+    // Only a keyboard-initiated edit needs to return to the slider. A
+    // pointer edit would otherwise leave a focus ring on the moving pin.
+    if (focus && keyboardEdit) controls.get('split' + i)?.focus({ preventScroll: true })
     repaint()
   }
 
-  function edit(i: number) {
+  function edit(i: number, fromKeyboard = false) {
+    keyboardEdit = fromKeyboard
     view.editing = i
     input.defaultValue = input.value = formatHz(model.splits[i])
     input.style.left = clamp(model.positions[i] - 28, 0, model.width - 56) + 'px'
@@ -114,7 +123,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     hover(target, p.x)
     if (e.altKey && target.kind !== 'solo') return reset(target)
     const chip = model.positions.findIndex(x => Math.abs(p.x - x) < 22 && Math.abs(p.y - model.height + 14.5) < 6.5)
-    if (chip >= 0) {
+    if (chip >= 0 && target.kind !== 'remove') {
       target.kind = 'split'
       target.index = chip
     }
@@ -278,8 +287,11 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     const delta = direction * (event.shiftKey ? 10 : 1)
     if (kind === 'solo' && delta) model.moveBand(model.positions, i, delta)
     else if (kind !== 'width' && kind !== 'split') return
-    else if (key === 'Enter' && kind === 'split') edit(i)
-    else if (key === 'Delete' || key === 'Backspace') activate({ kind: 'remove', index: kind === 'split' ? i + 1 : i }, false)
+    else if (key === 'Enter' && kind === 'split') {
+      event.preventDefault()
+      wheel = undefined
+      return edit(i, true)
+    } else if (key === 'Delete' || key === 'Backspace') activate({ kind: 'remove', index: kind === 'split' ? i + 1 : i }, false)
     else if (key === 'Home' || key === 'End' || direction) {
       if (kind === 'split') model.moveSplit(model.positions, i, direction ? model.positions[i] + delta : key === 'Home' ? 0 : model.width)
       else model.setWidth(i, direction ? model.widths[i] + delta / 100 : key === 'Home' ? 0 : 2)
@@ -293,7 +305,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   // A focusable counterpart at each painted control gives keyboard and assistive
   // technology users the same band state without introducing a second editor.
   function syncControls() {
-    const { height, edges, splits, widths } = model
+    const { height, edges, splits, widths, removeTargets } = model
     const available = new Set<string>()
     function place(kind: Control['kind'], i: number, name: string, x: number, y: number) {
       const id = kind + i
@@ -329,7 +341,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
       width.setAttribute('aria-valuetext', Math.round(v * 100) + '%')
       const solo = place('solo', i, 'Solo band ' + (i + 1), mid, 12)
       solo.setAttribute('aria-pressed', String(!!(model.mask & (1 << i))))
-      if (splits.length) place('remove', i, 'Remove band ' + (i + 1), edges[i] + 12, height - 30)
+      if (splits.length) place('remove', i, 'Remove band ' + (i + 1), removeTargets[i].x, removeTargets[i].y)
       if (splits.length < 3) place('add', i, 'Add split in band ' + (i + 1), mid, height - 14)
       if (i < splits.length) {
         const el = place('split', i, 'Split ' + (i + 1) + ' frequency', edges[i + 1], 12)
@@ -350,5 +362,5 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     view.resize(canvas)
     syncControls()
   }
-  return { view, resize, cancel, settings: () => ({ ...model, solo: model.mask }) }
+  return { view, resize, cancel, settings: () => sound }
 }

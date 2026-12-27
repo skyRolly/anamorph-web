@@ -110,6 +110,54 @@ test('adding and removing splits preserves the identity of the surviving bands a
   }
 })
 
+test('Option-click clears every solo on an active band and isolates an inactive one', () => {
+  const b = new Bands()
+  b.solo = 0b1011
+  b.toggleSolo(1, true)
+  assert.equal(b.mask, 0)
+  b.solo = 0b1011
+  b.toggleSolo(2, true)
+  assert.equal(b.mask, 0b0100)
+})
+
+test('effective audio changes include temporary solo and restoration, but ignore disabled edits', () => {
+  const b = new Bands()
+  const initial = b.settings()
+  b.setFrequency(1, 800)
+  b.setWidth(0, .9)
+  assert.ok(b.matches(initial))
+  b.preview = 1
+  assert.ok(!b.matches(initial))
+  const held = b.settings()
+  b.preview = -1
+  assert.ok(!b.matches(held) && b.matches(initial))
+  b.setWidth(1, .4)
+  assert.ok(!b.matches(initial))
+  b.enabled = false
+  const disabled = b.settings()
+  b.remove(2)
+  b.toggleSolo(0, false)
+  assert.ok(b.matches(disabled))
+  b.enabled = true
+  assert.ok(!b.matches(disabled))
+})
+
+test('distinct remove targets follow their bands at both typed limits and after a resize', () => {
+  for (const width of [268, 339, 904]) for (const start of [20, 21, 25, 50, 180]) {
+    const b = new Bands()
+    b.setFrequency(0, start)
+    b.setFrequency(2, 20000)
+    b.width = width
+    const targets = b.removeTargets
+    assert.equal(targets.length, 4)
+    for (const [index, { x, y }] of targets.entries()) {
+      assert.ok(x >= 12 && x <= width - 12)
+      if (index) assert.ok(x - targets[index - 1].x >= 24 - 1e-6)
+      for (const dx of [-9, 0, 9]) assert.deepEqual(b.hit({ x: x + dx, y }, true), { kind: 'remove', index })
+    }
+  }
+})
+
 test('the 8192-point Hann spectrum follows the stereo sum, release and clipping', () => {
   const bins = new Spectrum()
   const left = Float32Array.from({ length: 8192 }, (_, i) => .5 * Math.cos(i * Math.PI / 16))

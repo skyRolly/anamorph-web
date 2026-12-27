@@ -179,7 +179,12 @@
   border-radius: 2rem;
   color: #b6c9db;
 }
-.bypass[aria-pressed=true] { color: #ffda99; border-color: #ad8357; background: #2e241a }
+.demo .bypass[aria-pressed=true] {
+  color: var(--field);
+  border-color: #d0584e;
+  background: linear-gradient(#ffffff17, transparent 55%, #00000008) #d0584e;
+  box-shadow: 0 0 0 2px #d0584e38;
+}
 .seek {
   flex: 1 1 11rem;
   min-width: 0;
@@ -240,6 +245,7 @@
 }
 @media (hover: hover) {
   .presets label:hover span, .play:hover, .bypass:hover { border-color: #669eb3; background-color: #112433 }
+  .demo .bypass[aria-pressed=true]:hover { background-color: #d77169; border-color: #d77169 }
   .choice:hover select { border-color: var(--ice) }
 }
 @media (max-width: 58rem) {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { duration, loopStart, presets, sources } from '../src/demo/catalog.ts'
+import { duration, initialPreset, loopStart, presets, sources } from '../src/demo/catalog.ts'
 import { settle } from './browser.ts'
 
 async function reveal(page: Page, demo: 'bands' | 'scope' | 'compare' | 'all' = 'all') {
@@ -75,15 +75,45 @@ test('the browser reproduces native split, solo, width, delete and insert gestur
   await input.fill('1.25 kHz')
   await input.press('Escape')
   expect(await value(1)).toBeCloseTo(1046.92, 1)
+  await double(458, 129)
+  await input.fill('1.20 kHz')
+  await input.press('Enter')
+  expect(await value(1)).toBe(1200)
+  await expect(page.locator('.plot .control:focus-visible')).toHaveCount(0)
   await split.nth(1).press('Enter')
   await input.fill('1.25')
   await input.press('Enter')
   await expect(split.nth(1)).toBeFocused()
+  await expect(split.nth(1)).toHaveCSS('outline-style', 'solid')
   expect(await value(1)).toBe(1250)
   await split.nth(1).press('Enter')
   await input.fill('2k')
   await input.press('Tab')
   expect(await value(1)).toBe(2000)
+})
+
+test('the split halo wraps around the pin without a hard edge on hover or drag', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await reveal(page, 'bands')
+  const { move } = await position(page)
+  const halo = async (min: number) => {
+    await settle(page)
+    const [above, below] = await page.locator('.plot canvas').evaluate((canvas: HTMLCanvasElement) => {
+      // Sample green at 3–4 px either side of the line, across the y=20 join.
+      const split = canvas.parentElement!.querySelectorAll<HTMLElement>('.split')[1]
+      const x = Math.floor(parseFloat(split.style.left))
+      const data = canvas.getContext('2d')!.getImageData(x - 4, 19, 9, 2).data
+      return [0, 9].map(row => [0, 1, 7, 8].reduce((v, dx) => v + data[(row + dx) * 4 + 1] / 4, 0))
+    })
+    expect(below).toBeGreaterThan(min)
+    expect(Math.abs(above - below)).toBeLessThan(12)
+  }
+  await move(418, 68)
+  await halo(85)
+  await page.mouse.down()
+  await move(493, 68)
+  await halo(130)
+  await page.mouse.up()
 })
 
 test('hold restores solos, Alt solos exclusively, wheel stays latched, drop and cancel differ', async ({ page }) => {
@@ -100,6 +130,12 @@ test('hold restores solos, Alt solos exclusively, wheel stays latched, drop and 
   await expect(solos).toHaveAccessibleName('Solo band 3')
   await page.mouse.up()
   await expect(solos).toHaveCount(2)
+  await page.keyboard.down('Alt')
+  await click(116, 10)
+  await expect(solos).toHaveCount(0)
+  await page.keyboard.up('Alt')
+  await click(116, 10)
+  await click(325, 10)
   await page.keyboard.down('Alt')
   await click(510, 10)
   await expect(solos).toHaveCount(1)
@@ -168,11 +204,18 @@ test('keyboard editing, single-band operation, bypass and focus survive topology
 // Listen to the actual post-fader output. A button changing to "Pause" is
 // insufficient to prove that the browser clock advanced or that sound arrived.
 type Start = { when: number, offset: number, loop: boolean, from: number, to: number, length: number }
-type Monitor = { starts: Start[], peak: number, time: number, state: string }
+type Monitor = { starts: Start[], ramps: number, peak: number, time: number, state: string }
 
 async function listen(page: Page) {
   await page.addInitScript(() => {
     const starts: Start[] = []
+    let ramps = 0
+    AudioParam.prototype.setTargetAtTime = new Proxy(AudioParam.prototype.setTargetAtTime, {
+      apply(fn, param, args) {
+        ramps++
+        return Reflect.apply(fn, param, args)
+      },
+    })
     let tap: AnalyserNode | undefined
     AudioNode.prototype.connect = new Proxy(AudioNode.prototype.connect, {
       apply(fn, node, args) {
@@ -195,7 +238,7 @@ async function listen(page: Page) {
       get() {
         const samples = new Float32Array(2048)
         tap?.getFloatTimeDomainData(samples)
-        return { starts, peak: Math.max(...samples), time: tap?.context.currentTime, state: tap?.context.state }
+        return { starts, ramps, peak: Math.max(...samples), time: tap?.context.currentTime, state: tap?.context.state }
       },
     })
   })
@@ -228,6 +271,9 @@ test('all ten choices change the real loop in time, including seek, dry A/B, pau
   }
   await page.locator('.bypass').click()
   await expect(page.locator('.bypass')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.bypass')).toHaveCSS('background-color', 'rgb(215, 113, 105)')
+  await page.mouse.move(5, 5)
+  await expect(page.locator('.bypass')).toHaveCSS('background-color', 'rgb(208, 88, 78)')
   expect((await probe()).starts.at(-1)!.from).toBeCloseTo(loopStart(-1, first.length), 4)
   await play.click()
   await expect.poll(async () => (await probe()).state).toBe('suspended')
@@ -265,21 +311,169 @@ test('live audio drives the spectrum and vectorscope, with a single shared trans
       await page.locator('.split').first().press('Delete')
       expect((await probe()).starts).toHaveLength(2)
       await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
-      await expect(page.locator('.scope-preset')).toHaveValue('bands')
+      await expect(page.locator('.scope-preset')).toHaveValue(String(initialPreset))
+      await expect(page.locator('.play.playing')).toHaveCount(3)
       await demo.locator('.play').click()
+      await expect(page.locator('.play.playing')).toHaveCount(0)
     }
   }
-  await expect(page.locator('[data-demo=bands] .play')).toHaveAccessibleName(/Play/)
-  await expect(page.locator('[data-demo=compare] .play')).toHaveAccessibleName(/Pause/)
+  await expect(page.locator('.play[aria-label^=Pause]')).toHaveCount(3)
   await page.locator('.scope-preset').selectOption({ label: 'Super Wide' })
   await expect(page.getByRole('radio', { name: 'Super Wide' })).toBeChecked()
   await page.locator('.bypass').click()
   await expect(page.locator('.scope-preset')).toHaveValue('dry')
   await page.locator('.width').first().press('ArrowUp')
-  await expect(page.locator('.scope-preset')).toHaveValue('bands')
-  await expect(page.locator('[data-demo=bands] .play')).toHaveAccessibleName(/Pause/)
-  await page.locator('[data-demo=scope] .play').click()
+  await expect(page.locator('.scope-preset')).toHaveValue('dry')
+  await expect(page.getByRole('radio', { name: 'Super Wide' })).toBeChecked()
+  await page.locator('.bypass').click()
+  await expect(page.locator('.scope-preset option:checked')).toHaveText('Super Wide')
+  await page.locator('[data-demo=bands] .play').click()
+  await expect(page.locator('.play[aria-label^=Play]')).toHaveCount(3)
   expect(errors).toEqual([])
+})
+
+test('editing the shared band stage preserves each preset, bypass and transport position', async ({ page }) => {
+  const read = await listen(page)
+  await reveal(page)
+  const selection = page.locator('.scope-preset')
+  await expect(selection.locator('option')).toHaveText([...presets, 'Bypass'])
+  await page.locator('[data-demo=compare] .play').click()
+  await expect.poll(async () => (await read()).peak).toBeGreaterThan(.005)
+  const split = page.locator('.split').nth(1)
+  const { click, move } = await position(page)
+  const initial = await read()
+  await split.press('Enter')
+  await page.locator('.frequency').fill('4k')
+  await page.locator('.frequency').press('Escape')
+  await click(418, 36)
+  await click(510, 65)
+  await move(418, 36)
+  await page.mouse.down()
+  await page.waitForTimeout(240)
+  await page.mouse.up()
+  await expect(split).toHaveAttribute('aria-valuenow', '800')
+  const unedited = await read()
+  expect(unedited.starts).toEqual(initial.starts)
+  expect(unedited.ramps).toBe(initial.ramps)
+  await move(116, 10)
+  await page.mouse.down()
+  await expect(page.locator('.solo').first()).toHaveAttribute('aria-pressed', 'true')
+  const hold = await read()
+  expect(hold.ramps).toBeGreaterThan(initial.ramps)
+  await page.mouse.up()
+  expect((await read()).ramps).toBeGreaterThan(hold.ramps)
+  const width = page.locator('.width').first()
+  for (const [i, name] of presets.entries()) {
+    await selection.selectOption(String(i))
+    const start = await read()
+    await width.press('ArrowUp')
+    await split.press('ArrowRight')
+    await expect(page.getByRole('radio', { name, exact: true })).toBeChecked()
+    await expect(selection).toHaveValue(String(i))
+    await expect(page.locator('.play.playing[aria-label^=Pause]')).toHaveCount(3)
+    const edited = await read()
+    expect(edited.ramps).toBeGreaterThan(start.ramps)
+    expect(edited.starts).toEqual(start.starts)
+    const voice = edited.starts.at(-1)!
+    expect(voice.from).toBeCloseTo(loopStart(i, voice.length), 4)
+  }
+  await page.locator('.bypass').click()
+  const dry = await read()
+  await split.press('Delete')
+  await width.press('ArrowDown')
+  await expect(selection).toHaveValue('dry')
+  expect((await read()).starts).toEqual(dry.starts)
+  await page.locator('.bypass').click()
+  await expect(selection).toHaveValue('9')
+  await expect(width).toHaveAttribute('aria-valuenow', '99')
+  await page.locator('[data-demo=bands] .play').click()
+  await expect(page.locator('.play[aria-label^=Play]')).toHaveCount(3)
+  await page.locator('[data-demo=scope] .play').click()
+  await expect(page.locator('.play.playing')).toHaveCount(3)
+  await page.locator('[data-demo=compare] .play').click()
+  await expect.poll(async () => (await read()).state).toBe('suspended')
+})
+
+test('touching the first remove mark at 20 Hz removes the low band, not its neighbour', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true })
+  try {
+    await reveal(page, 'bands')
+    await page.locator('.solo').nth(1).press('Enter')
+    await page.locator('.split').first().press('Enter')
+    await page.locator('.frequency').fill('20 Hz')
+    await page.locator('.frequency').press('Enter')
+    const plot = page.locator('.plot')
+    await plot.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    const box = (await plot.boundingBox())!
+    const targets = await page.locator('.remove').evaluateAll(els => els.map(el => el.getBoundingClientRect().left))
+    expect(targets[1] - targets[0]).toBeGreaterThanOrEqual(24)
+    await page.touchscreen.tap(box.x + 13, box.y + box.height - 30)
+    await expect(page.locator('.width')).toHaveCount(3)
+    await expect(page.locator('.width').first()).toHaveAttribute('aria-valuenow', '100')
+    await expect(page.locator('.solo').first()).toHaveAttribute('aria-pressed', 'true')
+  } finally {
+    await page.close()
+  }
+})
+
+test('the Bass trace stays centred across analyser reads but shows genuine preset width', async ({ page }) => {
+  await page.addInitScript(() => {
+    // Reproduce a render boundary deterministically: one analyser delivers
+    // its samples one 128-frame quantum behind the other. Audio is untouched.
+    const get = AnalyserNode.prototype.getFloatTimeDomainData
+    let first: AnalyserNode | undefined
+    AnalyserNode.prototype.getFloatTimeDomainData = function (data) {
+      get.call(this, data)
+      first ??= this
+      if (first === this && Reflect.get(window, 'skew')) data.copyWithin(128, 0)
+      Reflect.set(window, 'audioTime', this.context.currentTime)
+    }
+  })
+  await reveal(page)
+  const demo = page.locator('[data-demo=scope]')
+  const preset = demo.locator('.scope-preset')
+  await demo.locator('.source').selectOption('bass')
+  await expect(demo).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+  const scope = page.locator('.scope')
+  const excursion = async () => {
+    await scope.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    const start = await page.evaluate(() => Number(Reflect.get(window, 'audioTime') || 0))
+    await page.waitForFunction(t => Reflect.get(window, 'audioTime') > t + .35, start)
+    return scope.evaluate(async (el: HTMLCanvasElement) => {
+      const ctx = el.getContext('2d')!
+      const center = (el.width - 34) / 2
+      let span = -1
+      for (let i = 0; i < 16; i++) {
+        await new Promise(requestAnimationFrame)
+        const data = ctx.getImageData(center - 100, center - 70, 200, 140).data
+        // Blue trace ink, excluding the frame and meter labels.
+        for (let j = 2; j < data.length; j += 4) {
+          if (data[j] > 90) span = Math.max(span, Math.abs((j >> 2) % 200 - 99.5))
+        }
+      }
+      return span
+    })
+  }
+  await preset.selectOption('dry')
+  await demo.locator('.play').click()
+  await page.evaluate(() => Reflect.set(window, 'skew', true))
+  for (const choice of ['dry', '0']) {
+    await preset.selectOption(choice)
+    const width = await excursion()
+    expect(width).toBeGreaterThan(0)
+    expect(width).toBeLessThan(2)
+  }
+  await page.evaluate(() => Reflect.set(window, 'skew', false))
+  await preset.selectOption({ label: 'Super Wide' })
+  expect(await excursion()).toBeGreaterThan(8)
+  for (const line of await page.locator('.width').all()) await line.press('Home')
+  await expect(preset).toHaveValue('9')
+  const collapsed = await excursion()
+  expect(collapsed).toBeGreaterThan(0)
+  expect(collapsed).toBeLessThan(2)
+  await page.locator('.power').click()
+  expect(await excursion()).toBeGreaterThan(8)
 })
 
 test('all eight sources decode in stereo with 11 non-silent, aligned loops', async ({ page }) => {
@@ -353,34 +547,102 @@ test('a failed download is retryable and a late response cannot replace a later 
   await expect(demo.getByRole('status')).toBeEmpty()
   await demo.locator('.play').click()
 })
-// Use the production signal graph with an offline destination and a left-only
-// impulse. At 100% in every band, M and S must recombine without leakage.
-test('all-pass compensation preserves stereo isolation and energy at unity width', async ({ page }) => {
-  await page.addInitScript(() => {
+
+async function offlineOutput(page: Page, frames: number) {
+  await page.addInitScript(length => {
     window.AudioContext = new Proxy(AudioContext, {
       construct() {
-        const ctx = new OfflineAudioContext(2, 16384, 48000)
+        const ctx = new OfflineAudioContext(2, length, 48000)
         ctx.resume = async () => {}
         Reflect.set(window, 'renderTest', ctx)
         return ctx
       },
     })
+  }, frames)
+}
+
+test('Percussion through Drum Spread has output headroom even at 200% Width', async ({ page }) => {
+  await offlineOutput(page, Math.round(duration * 48000))
+  await reveal(page)
+  const scope = page.locator('[data-demo=scope]')
+  await scope.locator('.source').selectOption('percussion')
+  await expect(scope).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+  await scope.locator('.scope-preset').selectOption({ label: 'Drum Spread' })
+  for (const line of await page.locator('.width').all()) await line.press('End')
+  await page.locator('[data-demo=compare] .play').click()
+  const peak = await page.evaluate(async () => {
+    const audio = await (Reflect.get(window, 'renderTest') as OfflineAudioContext).startRendering()
+    let max = 0
+    for (const channel of [0, 1]) {
+      for (const value of audio.getChannelData(channel)) max = Math.max(max, Math.abs(value))
+    }
+    return max
+  })
+  expect(peak).toBeGreaterThan(.5)
+  expect(peak).toBeLessThan(1)
+})
+
+// A full-scale left impulse in the selected preset should reach the device
+// at .5 after the fixed speaker trim when the crossover gain is unity.
+async function prepareImpulse(page: Page) {
+  await offlineOutput(page, 16384)
+  await page.addInitScript(start => {
     OfflineAudioContext.prototype.decodeAudioData = async function () {
       const buffer = this.createBuffer(2, 5195520, 48000)
-      // Dry audio starts 120 ms into the bank. Wait another 2048 samples
-      // for the transport's 16 ms fade-in to finish before the impulse.
-      buffer.getChannelData(0)[5760 + 2048] = .5
+      // Wait 2048 samples for the 16 ms fade-in to finish.
+      buffer.getChannelData(0)[Math.round(start * 48000) + 2048] = 1
       return buffer
     }
-  })
+  }, loopStart(initialPreset, 108.24))
+}
+
+async function impulse(page: Page, splits: number[], mask: number) {
   await reveal(page, 'bands')
+  const split = page.locator('.split')
+  for (let i = 2; i >= splits.length; i--) await split.nth(i).press('Delete')
+  for (const [i, hz] of splits.entries()) {
+    await split.nth(i).press('Enter')
+    await page.locator('.frequency').fill(hz + ' Hz')
+    await page.locator('.frequency').press('Enter')
+    await expect(split.nth(i)).toHaveAttribute('aria-valuenow', String(hz))
+  }
   for (const band of await page.locator('.width').all()) await band.press('0')
+  for (let i = 0; i <= splits.length; i++) if (mask & (1 << i)) await page.locator('.solo').nth(i).press('Enter')
   await page.locator('[data-demo=bands] .play').click()
-  const energy = await page.evaluate(async () => {
+  return page.evaluate(async frequencies => {
     const ctx = Reflect.get(window, 'renderTest') as OfflineAudioContext
     const audio = await ctx.startRendering()
-    return [0, 1].map(i => audio.getChannelData(i).reduce((a, x) => a + x * x, 0))
+    const energy = [0, 1].map(i => audio.getChannelData(i).reduce((a, x) => a + x * x, 0))
+    const left = audio.getChannelData(0)
+    const gains = frequencies.map(hz => {
+      const omega = 2 * Math.PI * hz / audio.sampleRate
+      let re = 0, im = 0
+      for (let i = 0; i < left.length; i++) {
+        re += left[i] * Math.cos(omega * i)
+        im -= left[i] * Math.sin(omega * i)
+      }
+      return Math.hypot(re, im) / .5
+    })
+    return { energy, gains }
+  }, splits)
+}
+
+for (const splits of [[790, 1080], [790, 1080, 6300]]) {
+  test('unity gain with all ' + (splits.length + 1) + ' bands soloed matches the unsoloed crossovers', async ({ page }) => {
+    await prepareImpulse(page)
+    const plain = await impulse(page, splits, 0)
+    await page.goto('about:blank')
+    const all = await impulse(page, splits, (2 << splits.length) - 1)
+    for (const { energy, gains } of [plain, all]) {
+      expect(energy[0]).toBeCloseTo(.25, 4)
+      expect(energy[1]).toBeLessThan(1e-7)
+      for (const gain of gains) expect(gain).toBeCloseTo(1, 3)
+    }
   })
-  expect(energy[0]).toBeCloseTo(.25, 4)
-  expect(energy[1]).toBeLessThan(1e-7)
+}
+
+test('a single 19 kHz split reaches its actual LR4 half-amplitude point at 48 kHz', async ({ page }) => {
+  await prepareImpulse(page)
+  const { gains } = await impulse(page, [19000], 1)
+  expect(gains[0]).toBeCloseTo(.5, 3)
 })

@@ -87,7 +87,7 @@ for (const [width, height] of [[1440, 900], [390, 844], [768, 1024]]) {
     await expect(expanded).toHaveCount(0)
     await expect(page.locator('.feature')).toHaveText(['Create width.', 'Shape each band.', 'Inspect the signal.', 'Compare by ear.'])
     await expect(page.locator('.summary')).toHaveText([
-      'Four ways to turn mono into stereo.', 'Centered lows. Wider highs.',
+      'Four ways to turn mono into stereo.', 'Up to 4 bands.',
       'Stereo width, phase and balance in real time.', 'Level-matched A/B comparisons.',
     ])
     for (let i = 0; i < 4; i++) {
@@ -407,6 +407,63 @@ for (const downloads of fixtures) {
       await expect(windows).not.toHaveAttribute('download')
       await windows.tap()
       await expect(page).toHaveURL(downloads.Windows!)
+    } finally {
+      await page.close()
+    }
+  })
+}
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test('download rims follow scroll and only legible actions accept input at ' + width, async ({ browser, baseURL }) => {
+    const touch = width === 390
+    const page = await browser.newPage({ baseURL, hasTouch: touch, viewport: { width, height } })
+    try {
+      await open(page)
+      const actions = page.locator('.actions')
+      const buttons = page.locator('.installer')
+      await buttons.evaluateAll(links => links.forEach(el => el.addEventListener('click', event => {
+        event.preventDefault()
+        el.setAttribute('data-hit', 'true')
+      })))
+      const offsets = () => buttons.evaluateAll(links =>
+        links.map(el => parseFloat(getComputedStyle(el, '::before').left)))
+      async function activate() {
+        for (const link of await buttons.all()) {
+          const { x, y, width, height } = (await link.boundingBox())!
+          if (touch) await page.touchscreen.tap(x + width / 2, y + height / 2)
+          else await page.mouse.click(x + width / 2, y + height / 2)
+        }
+      }
+      await move(page, .94)
+      const early = await offsets()
+      await expect(actions).toHaveAttribute('inert', '')
+      await activate()
+      await expect(page.locator('.installer[data-hit]')).toHaveCount(0)
+      await move(page, .955)
+      const partial = await offsets()
+      const opacity = await actions.evaluate(el => Number(getComputedStyle(el).opacity))
+      expect(opacity).toBeGreaterThan(.58)
+      expect(opacity).toBeLessThan(.8)
+      await expect(actions).not.toHaveAttribute('inert')
+      await activate()
+      await expect(page.locator('.installer[data-hit]')).toHaveCount(3)
+      await buttons.first().focus()
+      await expect(buttons.first()).toBeFocused()
+      await move(page, 1)
+      const final = await offsets()
+      for (let i = 0; i < 3; i++) {
+        expect(early[i] - partial[i]).toBeGreaterThan(10)
+        expect(partial[i] - final[i]).toBeGreaterThan(10)
+      }
+      await move(page, .955)
+      expect(await offsets()).toEqual(partial)
+      await move(page, .94)
+      await expect(actions).toHaveAttribute('inert', '')
+      await expect(buttons.first()).not.toBeFocused()
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await expect(page.locator('.opening')).not.toHaveClass(/motion/)
+      await expect(actions).not.toHaveAttribute('inert')
+      expect(await offsets()).toEqual(final)
     } finally {
       await page.close()
     }

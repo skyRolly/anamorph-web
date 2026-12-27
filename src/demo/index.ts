@@ -37,14 +37,7 @@ export function mount(reduced: MediaQueryList) {
   if (!('ResizeObserver' in window) || !('IntersectionObserver' in window) || !plot.getContext('2d')) return
   const supportsAudio = 'AudioContext' in window && 'OfflineAudioContext' in window
   const [multiband, vectorscope, comparison] = demos
-  const bands = editor(multiband, schedule, () => {
-    // A live edit owns the output even if playback began in the preset row.
-    if (player.playing && player.mode !== 'bands') {
-      owner = multiband
-      player.mode = 'bands'
-      player.sync()
-    } else player.updateBands()
-  })
+  const bands = editor(multiband, schedule, () => player.updateBands())
   const screen = scopeDisplay(scope)
   const player = new Player(bands.settings, sync)
   const visible = new Set<Element>()
@@ -87,16 +80,15 @@ export function mount(reduced: MediaQueryList) {
     for (const demo of demos) {
       const play = demo.querySelector<HTMLButtonElement>('.play')!
       const name = demo.getAttribute('aria-label')!.toLowerCase()
-      const active = player.playing && (demo === vectorscope || (demo === multiband) === (player.mode === 'bands'))
-      play.setAttribute('aria-label', (active ? 'Pause ' : 'Play ') + name)
-      play.classList.toggle('playing', active)
+      play.setAttribute('aria-label', (player.playing ? 'Pause ' : 'Play ') + name)
+      play.classList.toggle('playing', player.playing)
       demo.setAttribute('aria-busy', String(player.loading))
       demo.querySelector<HTMLSelectElement>('.source')!.value = player.source
       demo.querySelector('[role=status]')!.textContent = player.error
     }
     buttons[player.preset].checked = true
-    preset.value = player.mode === 'bands' ? 'bands' : player.bypass ? 'dry' : String(player.preset)
-    bypass.setAttribute('aria-pressed', String(player.mode === 'presets' && player.bypass))
+    preset.value = player.bypass ? 'dry' : String(player.preset)
+    bypass.setAttribute('aria-pressed', String(player.bypass))
     if (drawn !== player.buffer) {
       drawn = player.buffer
       waveform(wave, waveWidth, waveHeight, drawn)
@@ -106,9 +98,8 @@ export function mount(reduced: MediaQueryList) {
   }
 
   function selectOutput(value: string) {
-    player.mode = value === 'bands' ? 'bands' : 'presets'
     player.bypass = value === 'dry'
-    if (player.mode === 'presets' && !player.bypass) player.preset = Number(value)
+    if (!player.bypass) player.preset = Number(value)
     player.sync()
   }
   buttons.forEach(button => button.addEventListener('click', () => {
@@ -121,7 +112,7 @@ export function mount(reduced: MediaQueryList) {
   })
   bypass.addEventListener('click', () => {
     owner = comparison
-    selectOutput(player.mode === 'presets' && player.bypass ? String(player.preset) : 'dry')
+    selectOutput(player.bypass ? String(player.preset) : 'dry')
   })
   seek.addEventListener('input', () => player.seek(seek.valueAsNumber))
 
@@ -130,14 +121,12 @@ export function mount(reduced: MediaQueryList) {
     const status = document.createElement('span')
     status.setAttribute('role', 'status')
     demo.append(status)
-    const mode = () => demo === vectorscope ? player.mode : demo === multiband ? 'bands' : 'presets'
     demo.querySelector('.play')!.addEventListener('click', () => {
       owner = demo
-      void player.toggle(mode())
+      void player.toggle()
     })
     demo.querySelector('.source')!.addEventListener('change', e => {
       owner = demo
-      player.mode = mode()
       void player.load((e.target as HTMLSelectElement).value)
     })
     row.addEventListener('toggle', () => {

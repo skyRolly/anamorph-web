@@ -3,20 +3,49 @@ import { crossover } from './filters.ts'
 import type { BandSettings } from './bands.ts'
 
 const urls = import.meta.glob<string>('./audio/*.mp3', { query: '?url', import: 'default', eager: true })
-export type Mode = 'bands' | 'presets'
 export type Stereo = { left: Float32Array<ArrayBuffer>, right: Float32Array<ArrayBuffer>, rate: number }
 
 function monitor(ctx: AudioContext) {
   const input = ctx.createGain()
-  input.connect(ctx.destination)
+  // Phase rotation alone can push percussion over full scale, and Width
+  // can double Side. Leave the same headroom on every preset and Bypass.
+  // The instruments tap the signal before this speaker volume adjustment.
+  const speakers = ctx.createGain()
+  speakers.gain.value = .5
+  input.connect(speakers)
+  speakers.connect(ctx.destination)
+  // Compute the sum and difference in the audio graph, while both channels
+  // belong to the same samples. Subtracting separately polled L/R analysers
+  // could give a mono signal a full render quantum of false Side.
   const splitter = ctx.createChannelSplitter(2)
   input.connect(splitter)
-  const taps = [ctx.createAnalyser(), ctx.createAnalyser()]
-  taps.forEach((tap, i) => {
-    tap.fftSize = 8192
-    splitter.connect(tap, i)
-  })
-  return { input, taps }
+  const invert = ctx.createGain()
+  invert.gain.value = -1
+  splitter.connect(invert, 1)
+  const sum = ctx.createAnalyser(), difference = ctx.createAnalyser()
+  sum.fftSize = difference.fftSize = 8192
+  splitter.connect(sum, 0)
+  splitter.connect(sum, 1)
+  splitter.connect(difference, 0)
+  invert.connect(difference)
+  const mid = new Float32Array(sum.fftSize), side = new Float32Array(sum.fftSize)
+  function read(signal: Stereo) {
+    // Retry once across a render boundary. Keep the last complete window
+    // if the main thread was preempted again.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const time = ctx.currentTime
+      sum.getFloatTimeDomainData(mid)
+      difference.getFloatTimeDomainData(side)
+      if (ctx.currentTime !== time) continue
+      for (let i = 0; i < mid.length; i++) {
+        signal.left[i] = (mid[i] + side[i]) * .5
+        signal.right[i] = (mid[i] - side[i]) * .5
+      }
+      signal.rate = ctx.sampleRate
+      break
+    }
+  }
+  return { input, read }
 }
 
 function voice(ctx: AudioContext, buffer: AudioBuffer, destination: AudioNode, preset: number,
@@ -57,7 +86,6 @@ export class Player {
   source = 'mix'
   preset = initialPreset
   bypass = false
-  mode: Mode = 'presets'
   playing = false
   loading = false
   error = ''
@@ -84,7 +112,7 @@ export class Player {
     return this.current ? (this.ctx!.currentTime - this.current.start) % duration : this.offset
   }
 
-  get render() { return this.mode === 'bands' || this.bypass ? -1 : this.preset }
+  get render() { return this.bypass ? -1 : this.preset }
 
   // One bank per source keeps all eleven versions sample-aligned. Only the
   // selected source is fetched, with no AudioContext or sound until a gesture.
@@ -118,9 +146,8 @@ export class Player {
     }
   }
 
-  async toggle(mode: Mode) {
-    if (this.playing && this.mode === mode) return this.pause()
-    this.mode = mode
+  async toggle() {
+    if (this.playing) return this.pause()
     this.error = ''
     clearTimeout(this.idle)
     try {
@@ -165,10 +192,11 @@ export class Player {
   sync() {
     this.remember()
     this.frozen = false
-    if (this.mode === 'bands') this.bypass = false
     if (this.playing && this.buffer) {
+      // Multiband follows the selected factory render. Only global Bypass
+      // skips both stages and plays the unprocessed loop.
       this.current = voice(this.ctx!, this.buffer, this.monitor!.input, this.render, this.offset,
-        this.mode === 'bands' ? this.settings() : undefined)
+        this.bypass ? undefined : this.settings())
     }
     this.notify()
   }
@@ -185,9 +213,7 @@ export class Player {
     const { signal, buffer } = this
     if (!buffer) return
     if (this.current) {
-      this.monitor!.taps[0].getFloatTimeDomainData(signal.left)
-      this.monitor!.taps[1].getFloatTimeDomainData(signal.right)
-      signal.rate = this.ctx!.sampleRate
+      this.monitor!.read(signal)
     } else if (!this.frozen) {
       // A stationary window of the same music keeps the instruments legible
       // before play. On pause retain the actual processed samples above,

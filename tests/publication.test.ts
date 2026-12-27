@@ -26,6 +26,7 @@ test('the approved icon, two still horizons and feature descriptions exist befor
   assert.match(algorithms, /<h3>Algorithms<\/h3>/)
   assert.deepEqual([...algorithms.matchAll(/<dt>([^<]+)<\/dt>/g)].map(m => m[1]), ['Haas', 'Velvet Noise', 'Chorus', 'Dimensional'])
   assert.doesNotMatch(algorithms + bands, /Factory preset|Mono To Stereo|Wide Master/)
+  assert.match(bands, /Up to 4 bands\./)
   assert.match(bands, /data-demo="bands"/)
   assert.match(scope, /data-demo="scope"/)
   assert.match(compare, /Start with one of ten factory presets or save your own user presets\.<\/p>\s*<div class="demo" data-demo="compare"/)

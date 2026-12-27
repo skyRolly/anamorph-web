@@ -54,6 +54,7 @@ function resize(ctx: CanvasRenderingContext2D, width: number, height: number, sc
 function unpin() {
   opening.classList.remove('motion')
   actions.inert = false
+  actions.style.removeProperty('--arrival')
   for (const node of [...Object.values(copy), image, name, motto, actions]) {
     node.style.opacity = ''
     node.style.transform = ''
@@ -132,7 +133,10 @@ function start(ctx: CanvasRenderingContext2D, glow: CanvasRenderingContext2D) {
     reveal(name, icon.name)
     reveal(motto, icon.motto)
     reveal(actions, icon.actions)
-    actions.inert = icon.actions < 0.98
+    actions.style.setProperty('--arrival', String(icon.actions))
+    // The labels and icons are legible before the last 5 px of travel.
+    // Gate pointer and keyboard activation together, in either direction.
+    actions.inert = icon.actions < 0.58
 
     if (icon.body < 1 || previous < 0.76) {
       ctx.clearRect(0, 0, width, height)

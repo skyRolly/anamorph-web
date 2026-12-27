@@ -29,13 +29,13 @@ export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandS
 
   // Later splits rotate the phase of the remaining signal. Rotate the summed
   // lower bands by the same amount before the next addition.
-  function split(input: AudioNode, gains: AudioParam[], align: boolean) {
+  function split(input: AudioNode, gains: AudioParam[]) {
     let high = input
     let sum: AudioNode = ctx.createGain()
     for (let i = 0; i < poles.length; i++) {
       // Sum into a fresh junction AFTER the all-pass. Connecting the new
       // branches to the filter itself would rotate those bands a second time.
-      if (i && align) sum = gain(section(sum, i, 'allpass'))
+      if (i) sum = gain(section(sum, i, 'allpass'))
       const band = gain(branch(high, i, 'lowpass'))
       gains.push(band.gain)
       band.connect(sum)
@@ -59,7 +59,7 @@ export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandS
   gain(right, -1).connect(side)
   let aligned: AudioNode = mid
   for (let i = 0; i < poles.length; i++) aligned = section(aligned, i, 'allpass')
-  const widened = split(side, widths, true)
+  const widened = split(side, widths)
   const stereo = ctx.createChannelMerger(2)
   aligned.connect(stereo, 0, 0)
   aligned.connect(stereo, 0, 1)
@@ -71,7 +71,7 @@ export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandS
   const output = ctx.createGain()
   processed.connect(output)
   dry.connect(output)
-  split(stereo, solos, false).connect(output)
+  split(stereo, solos).connect(output)
 
   function update(settings: BandSettings, immediate = false) {
     const now = ctx.currentTime
@@ -89,7 +89,8 @@ export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandS
     const upper = ctx.sampleRate * .45
     settings.splits.forEach((hz, i) => {
       last[i] = hz
-      const target = clamp(hz, Math.max(20, prev * 1.1), upper / 1.1 ** (2 - i))
+      const remaining = settings.splits.length - 1 - i
+      const target = clamp(hz, Math.max(20, prev * 1.1), upper / 1.1 ** remaining)
       for (const pole of poles[i]) set(pole, target, .02)
       prev = target
     })

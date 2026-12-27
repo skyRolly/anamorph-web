@@ -380,6 +380,8 @@ h1 {
 .actions:not([inert]) { pointer-events: auto }
 .platforms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem }
 .installer {
+  --travel: 32%;
+  --offset: calc(var(--travel) * (1 - var(--arrival, 1)));
   display: flex;
   justify-content: start;
   min-height: clamp(3.5rem, 7.12svh, 4rem);
@@ -395,14 +397,34 @@ h1 {
   letter-spacing: -0.02em;
   text-align: left;
 }
+.installer:nth-child(2) { --travel: 38% }
+.installer:nth-child(3) { --travel: 44% }
 .installer::before {
   content: '';
   position: absolute;
   top: -1px;
-  left: 11%;
+  left: calc(11% + var(--offset));
   width: 40%;
   height: 1px;
   background: linear-gradient(90deg, transparent, #9adaec91, transparent);
+}
+/* The extra reflection follows the actual scroll pose, including reversals.
+   At rest only the original short glint and hover treatment remain. */
+@supports (mask-composite: exclude) {
+  .motion .installer::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 35% 80% at calc(31% + var(--offset)) 0, #dbfaff, #70d6f28c 42%, transparent),
+      radial-gradient(ellipse 36% 65% at calc(83% - var(--offset)) 100%, #74c9e4b0, transparent);
+    mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+    mask-composite: exclude;
+    opacity: calc(4 * var(--arrival, 1) * (1 - var(--arrival, 1)));
+  }
 }
 .os { flex: none; fill: currentColor; margin-right: 0.25rem }
 .download-arrow {
