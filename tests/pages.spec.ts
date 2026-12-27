@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
+import { presets } from '../src/demo/catalog.ts'
 import { platforms, release } from '../src/release.ts'
 import { move, settle } from './browser.ts'
 
@@ -14,22 +15,21 @@ async function checkDownloads(page: Page) {
   await expect(page.locator('.installer')).toHaveText([...platforms])
   for (const [i, platform] of platforms.entries()) {
     const control = page.locator('.installer').nth(i)
-    await expect(control).toHaveAccessibleName(`Download Anamorph for ${platform}`)
     await expect(control).toBeInViewport({ ratio: 1 })
+    await expect(control.locator('svg.os:first-child')).toBeVisible()
+    await expect(control).toHaveRole('link')
+    await expect(control).not.toHaveAttribute('download')
     const url = release.downloads[platform]
     if (url) {
-      await expect(control).toHaveRole('link')
+      await expect(control).toHaveAccessibleName('Download Anamorph for ' + platform)
       await expect(control).toHaveAttribute('href', new URL(url).href)
-      await expect(control).not.toHaveAttribute('download')
     } else {
-      await expect(control).toBeDisabled()
-      await expect(control).not.toHaveAttribute('href')
-      await expect(control).toHaveAccessibleDescription(/unavailable in this preview/)
+      await expect(control).toHaveAccessibleName(platform + ' formats')
+      await expect(control).toHaveAttribute('href', '#formats-' + platform)
+      await expect(page.locator('#formats-' + platform + ' dt')).toHaveText(platform)
     }
   }
-  if (platforms.every(p => !release.downloads[p])) {
-    await expect(page.getByText('Downloads are unavailable in this preview.', { exact: true })).toBeInViewport()
-  }
+  await expect(page.locator('#availability, .installer:disabled')).toHaveCount(0)
   await expect(page.locator('.icon')).toBeInViewport({ ratio: 1 })
   await expect(page.locator('.icon')).toHaveCSS('opacity', '1')
   await expect(page.locator('.icon')).toHaveCSS('transform', 'none')
@@ -49,6 +49,7 @@ test('preview identity, local assets, B0 reveal, downloads and navigation', asyn
     const mime = response.headers()['content-type'] || ''
     if (!response.ok() || !response.url().startsWith(root) ||
         (type === 'script' && !/javascript/.test(mime)) || (type === 'stylesheet' && !mime.includes('text/css')) ||
+        (response.url().endsWith('.mp3') && !mime.startsWith('audio/')) ||
         (type === 'image' && !mime.startsWith('image/'))) {
       errors.push(`${response.status()} ${mime} ${response.url()}`)
     }
@@ -73,9 +74,11 @@ test('preview identity, local assets, B0 reveal, downloads and navigation', asyn
   await expect(page.locator('.stage')).toHaveCSS('position', 'sticky')
   await expect(page.locator('svg.still')).toHaveCount(2)
   await expect(page.locator('nav svg')).toBeVisible()
-  await expect(page.locator('input[type=range], #study, #features :is(svg,canvas,img)')).toHaveCount(0)
+  await expect(page.locator('#study, #features :is(svg,img), #features canvas:visible')).toHaveCount(0)
+  await expect(page.locator('.wordmark')).toHaveText(['RollyTech', 'RollyTech'])
+  await expect(page.locator('.credit')).toHaveCSS('font-family', /Space Grotesk/)
 
-  const light = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+  const light = () => page.locator('.stage canvas').evaluate((canvas: HTMLCanvasElement) => {
     const { width, height } = canvas
     const rgba = canvas.getContext('2d')!.getImageData(0, 0, width, height).data
     let bright = 0, waist = 0
@@ -104,6 +107,11 @@ test('preview identity, local assets, B0 reveal, downloads and navigation', asyn
   await move(page, 0.8)
   const large = await page.locator('.icon').boundingBox()
   await expect(page.locator('.icon')).toHaveCSS('opacity', '1')
+  await move(page, .94)
+  await expect(page.locator('.actions')).toHaveAttribute('inert', '')
+  await move(page, .955)
+  await expect(page.locator('.actions')).not.toHaveAttribute('inert')
+  await expect(page.locator('.actions')).not.toHaveCSS('opacity', '1')
   await move(page, 1)
   await checkDownloads(page)
   expect(large!.width).toBeGreaterThan((await page.locator('.icon').boundingBox())!.width)
@@ -118,15 +126,42 @@ test('preview identity, local assets, B0 reveal, downloads and navigation', asyn
   await expect(page.locator('#features-title')).toBeInViewport()
   await page.getByRole('button', { name: 'Expand all' }).click()
   await expect(page.locator('.measure > details[open]')).toHaveCount(4)
-  await expect(page.locator('.example dd')).toHaveText(['Velvet Noise', '80%', '60%', '115%', '112%', '90%', '125%', '90 Hz'])
-  await page.locator('.settings summary').click()
-  await expect(page.locator('.settings p')).toBeVisible()
+  await expect(page.locator('.algorithms dt')).toHaveText(['Haas', 'Velvet Noise', 'Chorus', 'Dimensional'])
+  await expect(page.locator('.presets span')).toHaveText(presets)
+  await expect(page.locator('.scope-preset option')).toHaveText([...presets, 'Bypass'])
+  await expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3, { timeout: 25_000 })
+  await expect(page.locator('.demo [role=status]')).toHaveText(['', '', ''])
+  await expect(page.locator('.scope')).toBeVisible()
+  const split = page.getByRole('slider', { name: 'Split 2 frequency' })
+  await expect(split).toHaveAttribute('aria-valuenow', '800')
+  await split.press('ArrowRight')
+  await expect(split).not.toHaveAttribute('aria-valuenow', '800')
+  await page.locator('.scope-preset').selectOption({ label: 'Drum Spread' })
+  await expect(page.getByRole('radio', { name: 'Drum Spread' })).toBeChecked()
+  await expect(split).toHaveAttribute('aria-valuenow', '800')
+  const low = page.getByRole('slider', { name: 'Band 1 width' })
+  await low.press('Home')
+  await page.getByRole('radio', { name: 'Bass Guard' }).check()
+  await expect(page.locator('.scope-preset option:checked')).toHaveText('Bass Guard')
+  await expect(low).toHaveAttribute('aria-valuenow', '100')
+  await page.locator('[data-demo=compare] .play').click()
+  await expect(page.locator('.play.playing[aria-label^=Pause]')).toHaveCount(3)
+  await split.press('Enter')
+  await page.locator('.frequency').press('Escape')
+  await low.press('ArrowUp')
+  await expect(low).toHaveAttribute('aria-valuenow', '101')
+  await expect(page.locator('.scope-preset option:checked')).toHaveText('Bass Guard')
+  await expect(page.getByRole('radio', { name: 'Bass Guard' })).toBeChecked()
+  await page.locator('[data-demo=bands] .play').click()
+  await expect(page.locator('.play[aria-label^=Play]')).toHaveCount(3)
+  await expect(page.locator('.demo [role=status]')).toHaveText(['', '', ''])
   await page.getByRole('button', { name: 'Collapse all' }).click()
   await expect(page.locator('.measure > details[open]')).toHaveCount(0)
   await page.getByRole('link', { name: 'Back to top' }).click()
-  await expect(page.locator('.masthead')).toBeInViewport()
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
   await page.getByRole('link', { name: 'Features' }).click()
   await expect(page).toHaveURL(root + '#features')
+  await expect(page.locator('#features-title')).toBeInViewport()
   expect(errors, `Unexpected errors at ${root}`).toEqual([])
 })
 
@@ -141,11 +176,11 @@ test('the project subpath delivers real fallback art and native product details 
     await checkDownloads(page)
     await page.goto('./#features')
     for (const summary of await page.locator('.measure > details > summary').all()) await summary.click()
-    await expect(page.locator('.example p')).toHaveText(['Factory presetMono To Stereo', 'Factory presetWide Master'])
-    await expect(page.locator('.example dt')).toHaveText([
-      'Algorithm', 'Amount', 'Density', 'Width', 'Global Width', 'Low band', 'High band', 'Mono Maker',
-    ])
-    await expect(page.locator('.example dd')).toHaveText(['Velvet Noise', '80%', '60%', '115%', '112%', '90%', '125%', '90 Hz'])
+    await expect(page.locator('.algorithms dt')).toHaveText(['Haas', 'Velvet Noise', 'Chorus', 'Dimensional'])
+    await expect(page.locator('.measure > details[open]')).toHaveCount(4)
+    await expect(page.locator('.demo:visible, canvas:visible')).toHaveCount(0)
+    await expect(page.locator('.summary').nth(1)).toHaveText('Up to 4 bands.')
+    await expect(page.locator('.detail').nth(3)).toContainText('Start with one of ten factory presets')
   } finally {
     await page.close()
   }

@@ -25,10 +25,10 @@
             <header class="masthead">
               <div class="signature" aria-hidden="true">
                 <div class="identity"><span class="brand">Anamorph</span><span class="category">Stereo tools</span></div>
-                <span class="maker">RollyTech</span>
+                <span class="maker wordmark">Rolly<span>Tech</span></span>
               </div>
               <nav aria-label="Product">
-                <a href="#features">Features
+                <a class="jump" href="#features">Features
                   <svg class="arrow" width="12" height="16" viewBox="0 0 12 16" aria-hidden="true">
                     <path d="M6 1v13m-5-5 5 5 5-5"/>
                   </svg>
@@ -82,28 +82,20 @@
             <summary>
               <span class="number" aria-hidden="true">01</span>
               <span class="feature">Create width.</span>
-              <span class="summary">Turn a single source into stereo.</span>
+              <span class="summary">Four ways to turn mono into stereo.</span>
             </summary>
             <div class="panel">
-              <div class="detail">
-                <div class="description-grid">
-                  <p>In Simple view, the vectorscope sits alongside Widen. Add saturation with Drive and choose an Algorithm. Amount sets how much Side it generates from Mid. Width scales the Side already present. With no Side, raising Width alone has no effect.</p>
-                  <div class="example">
-                    <p><span>Factory preset</span>Mono To Stereo</p>
-                    <dl>
-                      <div><dt>Algorithm</dt><dd>Velvet Noise</dd></div>
-                      <div><dt>Amount</dt><dd>80%</dd></div>
-                      <div><dt>Density</dt><dd>60%</dd></div>
-                      <div><dt>Width</dt><dd>115%</dd></div>
-                    </dl>
-                  </div>
+              <div class="detail description-grid">
+                <p>Drive adds saturation before widening. Amount controls how much Side the algorithm generates from Mid. Width scales the combined Side signal from 0 to 200%.</p>
+                <div class="methods">
+                  <h3>Algorithms</h3>
+                  <dl class="algorithms">
+                    <div><dt>Haas</dt><dd>A 1–35 ms delay separates the channels. Focus sets which side leads.</dd></div>
+                    <div><dt>Velvet Noise</dt><dd>A diffuse Side signal preserves the original Mid. Density shapes the spread.</dd></div>
+                    <div><dt>Chorus</dt><dd>Pitch modulation adds movement, with independent Rate and Depth.</dd></div>
+                    <div><dt>Dimensional</dt><dd>Opposing modulation creates a steadier image in four styles, from Subtle to Lush.</dd></div>
+                  </dl>
                 </div>
-                <dl class="algorithms">
-                  <div><dt>Haas</dt><dd>Delay one side by 1–35 ms. Focus chooses which side leads. Check the result in mono.</dd></div>
-                  <div><dt>Velvet Noise</dt><dd>Build diffuse Side from Mid while keeping Mid intact at this stage. Density controls how many taps shape the spread.</dd></div>
-                  <div><dt>Chorus</dt><dd>Add moving width. Rate sets the speed of the modulation and Depth sets how far the pitch swings.</dd></div>
-                  <div><dt>Dimensional</dt><dd>Pair opposing modulation for a steadier spread. Set Style to Subtle, Classic, Wide or Lush.</dd></div>
-                </dl>
               </div>
             </div>
           </details>
@@ -112,19 +104,23 @@
             <summary>
               <span class="number" aria-hidden="true">02</span>
               <span class="feature">Shape each band.</span>
-              <span class="summary">Keep the lows centered. Open the highs.</span>
+              <span class="summary">Up to 4 bands.</span>
             </summary>
             <div class="panel">
-              <div class="detail description-grid">
-                <p>Advanced enables Input, Multiband and Output. Set global and per-band Width from 0–200%. Move up to three splits in the spectrum to form one to four phase-coherent bands. Use Band Solo to hear one range in isolation. Mono Maker centers the lows below a cutoff you choose from 20–500 Hz.</p>
-                <div class="example">
-                  <p><span>Factory preset</span>Wide Master</p>
-                  <dl>
-                    <div><dt>Global Width</dt><dd>112%</dd></div>
-                    <div><dt>Low band</dt><dd>90%</dd></div>
-                    <div><dt>High band</dt><dd>125%</dd></div>
-                    <div><dt>Mono Maker</dt><dd>90 Hz</dd></div>
-                  </dl>
+              <div class="detail">
+                <p>Three movable crossovers divide the spectrum into up to four phase-coherent bands, each with independent Width and Solo. Mono Maker centers the low end below an adjustable 20–500 Hz cutoff.</p>
+                <div class="demo" data-demo="bands" role="group" aria-label="Multiband" hidden>
+                  <div class="multiband">
+                    <div class="module-head">
+                      Multiband
+                      <button class="power" type="button" role="switch" aria-label="Multiband" aria-checked="true" title="Apply the per-band stereo widths to the sound">On</button>
+                    </div>
+                    <div class="plot">
+                      <canvas aria-hidden="true"></canvas>
+                      <input class="frequency" type="text" aria-label="Split frequency" autocomplete="off" spellcheck="false" hidden>
+                    </div>
+                  </div>
+                  <div class="transport"><!-- bands-player --></div>
                 </div>
               </div>
             </div>
@@ -134,13 +130,24 @@
             <summary>
               <span class="number" aria-hidden="true">03</span>
               <span class="feature">Inspect the signal.</span>
-              <span class="summary">See the image. Listen to its parts.</span>
+              <span class="summary">Stereo width, phase and balance in real time.</span>
             </summary>
             <div class="panel">
-              <div class="detail prose">
-                <p>Adjust vectorscope persistence to follow the trace. Watch correlation and balance alongside L/R input and output meters for peak and RMS levels.</p>
-                <p>Choose Stereo, Left Only or Right Only at the input. Decode M/S to left and right, solo Mid or Side, swap channels, invert polarity or trim the input balance.</p>
-                <p>Input Mono sums the channels before widening. To check the final sound in mono, sum the output after Anamorph in your host.</p>
+              <div class="detail description-grid scope-grid">
+                <div>
+                  <p>The vectorscope plots the stereo image in real time. The vertical axis shows Mid. Horizontal spread reveals Side energy.</p>
+                  <p>Correlation and balance meters flank the display. Independent L/R meters track peak and RMS levels at the input and output.</p>
+                  <div class="demo transport" data-demo="scope" role="group" aria-label="Vectorscope" hidden>
+                    <!-- scope-player -->
+                    <label class="choice"><span class="sr-only">Vectorscope preset</span>
+                      <select class="scope-preset">
+                        <optgroup label="Factory presets"><!-- scope-presets --></optgroup>
+                        <option value="dry">Bypass</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+                <canvas class="scope" role="img" aria-label="Vectorscope with correlation on the right and left/right balance below" hidden></canvas>
               </div>
             </div>
           </details>
@@ -149,17 +156,27 @@
             <summary>
               <span class="number" aria-hidden="true">04</span>
               <span class="feature">Compare by ear.</span>
-              <span class="summary">Match loudness before you decide.</span>
+              <span class="summary">Level-matched A/B comparisons.</span>
             </summary>
             <div class="panel">
-              <div class="detail prose">
-                <p>Blend dry and wet with Mix. Set output gain and balance. Level Match uses BS.1770 to match output loudness to the input. Apply Gain writes the correction to Output Gain and turns matching off.</p>
-                <p>Use Bypass to hear the original. Switch between two setups with A/B or use Copy to send the current settings to the other slot. Each slot has independent Undo and Redo.</p>
+              <div class="detail">
+                <p>Level Match tracks input loudness using BS.1770. A and B each keep their own undo history.</p>
                 <p>Start with one of ten factory presets or save your own user presets.</p>
-                <details class="settings">
-                  <summary>Settings</summary>
-                  <div class="panel"><p>Choose 1× (off), 2×, 4× or 8× oversampling. Adjust UI scale, tooltips and UI animations.</p></div>
-                </details>
+                <div class="demo" data-demo="compare" role="group" aria-label="Preset comparison" hidden>
+                  <div class="transport">
+                    <!-- compare-player -->
+                    <label class="seek">
+                      <span class="sr-only">Playback position</span>
+                      <canvas aria-hidden="true"></canvas>
+                      <input type="range" min="0" max="9.6" step="0.01" value="0">
+                    </label>
+                    <button type="button" class="bypass" aria-pressed="false">Bypass</button>
+                  </div>
+                  <fieldset class="presets">
+                    <legend class="sr-only">Factory presets</legend>
+                    <!-- presets -->
+                  </fieldset>
+                </div>
               </div>
             </div>
           </details>
@@ -174,9 +191,9 @@
 
     <footer>
       <div class="measure">
-        <div><span class="credit">RollyTech</span><!-- version --></div>
+        <div><span class="credit wordmark">Rolly<span>Tech</span></span><!-- version --></div>
         <div class="links"><!-- links -->
-          <a href="#top">Back to top
+          <a class="jump" href="#top">Back to top
             <svg class="arrow" width="12" height="16" viewBox="0 0 12 16" aria-hidden="true">
               <path d="M6 15V2M1 7l5-5 5 5"/>
             </svg>

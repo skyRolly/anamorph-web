@@ -43,7 +43,11 @@ export function disclosures(reduced: MediaQueryList) {
       animation.onfinish = () => { if (effect === animation) finish(open) }
       if (open && 'ResizeObserver' in window) {
         observer = new ResizeObserver(() => {
-          if (effect === animation && Math.abs(content.getBoundingClientRect().height - target) > 1) change(true)
+          // A lazy demo can change the target height mid-transition. Restart
+          // outside the observer delivery so WebKit can finish its layout.
+          if (Math.abs(content.getBoundingClientRect().height - target) > 1) {
+            requestAnimationFrame(() => { if (effect === animation) change(true) })
+          }
         })
         observer.observe(content)
       }
@@ -59,7 +63,6 @@ export function disclosures(reduced: MediaQueryList) {
   }
 
   const setRows = rows.map(enhance)
-  enhance(document.querySelector<HTMLDetailsElement>('.settings')!)
   button.addEventListener('click', () => {
     const open = !rows.every(visible)
     setRows.forEach(set => set(open))

@@ -1,0 +1,11 @@
+Apple, Windows and Linux brand icons from Font Awesome Free 7.3.1
+Copyright 2026 Fonticons, Inc. https://fontawesome.com/
+Licensed under CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+https://fontawesome.com/license/free
+
+https://fontawesome.com/icons/apple?f=brands
+https://fontawesome.com/icons/windows?f=brands
+https://fontawesome.com/icons/linux?f=brands
+
+Original paths, rendered in the site's foreground colour. Each trademark belongs
+to its respective owner. The marks identify compatible operating systems.

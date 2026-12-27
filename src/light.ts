@@ -15,16 +15,21 @@ function sample(values: number[], index: number) {
 
 function lighting(ring: Ring, split: number, focus: number, open: number) {
   const outside = ease(0, 0.065, split)
+  const distinct = ease(0.08, 0.35, split)
   return (angle: number) => {
     const t = Math.abs(angle)
     const mask = ring.light(angle)
     if (mask === 0) return 0
-    const back = t > pi / 2
-    const direction = back ? -ring.sign : ring.sign
-    const index = clamp(6 + direction * Math.sign(angle) * Math.min(t, pi - t) * 12 / pi, 0, 12)
-    const mono = sample(single, index) * (direction < 0 ? 0.82 : 1)
-    const stereo = back ? mix(mono * 0.44, 0.92 * sample(far, index), split) * outside
-      : mix(mono, sample(lens, index), Math.sqrt(split))
+    const offset = ring.sign * Math.sign(angle) * Math.min(t, pi - t) * 12 / pi
+    const frontIndex = clamp(6 + offset, 0, 12), backIndex = clamp(6 - offset, 0, 12)
+    const front = mix(sample(single, frontIndex) * (ring.sign < 0 ? 0.82 : 1), sample(lens, frontIndex), Math.sqrt(split))
+    const back = mix(sample(single, backIndex) * (ring.sign > 0 ? 0.82 : 1) * 0.44, 0.92 * sample(far, backIndex), split) * outside
+    // At Mono the two inward semicircles meet at the poles. Complementary
+    // weights share one exposure there, including the bloom samples between
+    // gradient stops. Restore the two independent rims as they separate.
+    const pole = pi / 2 - t
+    const facing = mix(ease(-0.18, 0.18, pole), pole >= 0 ? 1 : 0, distinct)
+    const stereo = mix(back, front, facing)
     // The master holds more light at the two upper tips. This exposure
     // curve takes effect on the open sectors only and preserves zeroes.
     const taper = open ? mask ** mix(1, angle < 0 ? 0.56 : 1.18, open) : mask

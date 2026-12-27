@@ -24,14 +24,16 @@ const moments = [
   ['11-downloads', '1.000', 'Downloads', 'The current preview state.', '03'],
   ['12-features', 'Index', 'Features', 'All four summaries and the target formats.', '04'],
   ['21-width-hover', 'Row 01', 'Create width.', 'Desktop pointer on the first summary.'],
-  ['14-mono-to-stereo', 'Row 01', 'Mono To Stereo', 'The site includes the full algorithm descriptions.'],
+  ['14-algorithms', 'Row 01', 'Algorithms', 'The four widening algorithms.'],
   ['22-bands-hover', 'Row 02', 'Shape each band.', 'Desktop pointer on the second summary.'],
-  ['15-wide-master', 'Row 02', 'Wide Master', 'The four selected factory settings.'],
+  ['15-multiband', 'Row 02', 'Multiband', 'The interactive crossover editor.'],
 ]
 const additional = [
   [desktop, 'overlay-0.435-2x', 'Circles at 0.435'], [desktop, 'overlay-0.455-2x', 'Circles at 0.455'],
   [desktop, '07-lip', 'First lip'], [desktop, '13-horizon', 'Closing horizon'],
   [desktop, '16-all-details', 'Expanded desktop'], [phone, '16-all-details', 'Expanded phone'],
+  [desktop, '25-vectorscope', 'Vectorscope'], [phone, '25-vectorscope', 'Vectorscope on phone'],
+  [desktop, '26-compare', 'Preset comparison'], [phone, '26-compare', 'Preset comparison on phone'],
   [phone, '17-reduced-motion', 'Reduced motion'], [phone, '18-no-js', 'No JavaScript'],
   [phone, '20-partial-fixture', 'Partial fixture'], [desktop, '21-zoom-200-downloads', '200% zoom'],
 ]
@@ -54,8 +56,8 @@ for (const [i, [file, p, name, note, phoneId]] of moments.entries()) {
   await copyFile(source, 'review/frames/' + ref + '.png')
   const views = [
     image('frames/' + ref + '.png', 'Reference ' + name),
-    image(await shot(desktop, file === '14-mono-to-stereo' ? '23-mono-to-stereo-pointer'
-      : file === '15-wide-master' ? '24-wide-master-pointer' : file), 'Desktop ' + name),
+    image(await shot(desktop, file === '14-algorithms' ? '23-algorithms-pointer'
+      : file === '15-multiband' ? '24-multiband-pointer' : file), 'Desktop ' + name),
   ]
   if (phoneId) {
     const reference = 'frames/phone-' + phoneId + '.png'

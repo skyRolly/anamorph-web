@@ -67,6 +67,7 @@ for (const [width, height] of [[1440, 900], [390, 844], [667, 320]]) {
     await expect(page).toHaveURL(/#features$/)
     await expect(page.locator('#features-title')).toBeInViewport()
     await page.getByRole('link', { name: 'Back to top' }).click()
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
     await expect(page.locator('.masthead')).toBeInViewport({ ratio: 1 })
     await expect(page.locator('.mono .words')).toHaveCSS('opacity', '1')
     await page.keyboard.press('Tab')
@@ -78,7 +79,7 @@ for (const [width, height] of [[1440, 900], [390, 844], [667, 320]]) {
 }
 
 for (const [width, height] of [[1440, 900], [390, 844], [768, 1024]]) {
-  test(`individual and simultaneous disclosures, nested Settings and bulk controls at ${width} × ${height}`, async ({ page }) => {
+  test(`individual and simultaneous disclosures, demos and bulk controls at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await open(page, '#features')
     const summaries = page.locator('.measure > details > summary')
@@ -86,14 +87,15 @@ for (const [width, height] of [[1440, 900], [390, 844], [768, 1024]]) {
     await expect(expanded).toHaveCount(0)
     await expect(page.locator('.feature')).toHaveText(['Create width.', 'Shape each band.', 'Inspect the signal.', 'Compare by ear.'])
     await expect(page.locator('.summary')).toHaveText([
-      'Turn a single source into stereo.', 'Keep the lows centered. Open the highs.',
-      'See the image. Listen to its parts.', 'Match loudness before you decide.',
+      'Four ways to turn mono into stereo.', 'Up to 4 bands.',
+      'Stereo width, phase and balance in real time.', 'Level-matched A/B comparisons.',
     ])
     for (let i = 0; i < 4; i++) {
       const summary = summaries.nth(i)
       await summary.focus()
       await summary.press(i % 2 ? 'Space' : 'Enter')
       await expect(expanded).toHaveCount(1)
+      if (i > 0) await expect(expanded.locator('[data-demo]')).toHaveAttribute('aria-busy', 'false')
       await settledPanels(page)
       await expect(summary).toBeFocused()
       const panel = expanded.locator(':scope > .panel')
@@ -103,15 +105,12 @@ for (const [width, height] of [[1440, 900], [390, 844], [768, 1024]]) {
       if (i < 2) {
         await page.locator('#features').evaluate(el => el.scrollIntoView())
         await settle(page)
-        await capture(page, i ? '15-wide-master' : '14-mono-to-stereo')
+        await capture(page, i ? '15-multiband' : '14-algorithms')
       }
-      if (i === 3) {
-        await page.locator('.settings summary').press('Enter')
-        await expect(page.getByText(/8× oversampling/)).toBeVisible()
-        await settledPanels(page)
-        await page.locator('.settings summary').press('Space')
-        await settledPanels(page)
-        await expect(page.locator('.settings')).not.toHaveAttribute('open')
+      if (i >= 2) {
+        await summary.evaluate(el => el.scrollIntoView({ block: 'start' }))
+        await settle(page)
+        await capture(page, i === 2 ? '25-vectorscope' : '26-compare')
       }
       await summary.press('Enter')
       await expect(expanded).toHaveCount(0)
@@ -122,10 +121,11 @@ for (const [width, height] of [[1440, 900], [390, 844], [768, 1024]]) {
     await page.getByRole('button', { name: 'Expand all' }).click()
     await expect(expanded).toHaveCount(4)
     await expect(page.locator('.algorithms dt')).toHaveText(['Haas', 'Velvet Noise', 'Chorus', 'Dimensional'])
-    await expect(page.getByText('Wide Master', { exact: false })).toBeVisible()
-    await page.locator('.settings summary').click()
+    await expect(page.locator('.scope')).toBeVisible()
+    await expect(page.locator('.control.split')).toHaveCount(3)
+    await expect(page.locator('.settings')).toHaveCount(0)
     await settledPanels(page)
-    await expect(page.locator('.settings p')).toBeVisible()
+    await expect(page.locator('.presets span:visible')).toHaveCount(10)
     await noOverflow(page)
     await page.locator('#features').screenshot({ path: capturePath(page, '16-all-details') })
     await page.getByRole('button', { name: 'Collapse all' }).click()
@@ -171,10 +171,10 @@ test('orientation changes preserve a settled anchor, recalculate buffers and unp
   for (const [width, height] of rotations) {
     await page.setViewportSize({ width, height })
     await atTarget('#download')
-    if (height === 320) await expect(page.locator('canvas')).toBeHidden()
+    if (height === 320) await expect(page.locator('.stage canvas')).toBeHidden()
     else {
-      await expect(page.locator('canvas')).toHaveAttribute('width', String(width))
-      await expect(page.locator('canvas')).toHaveAttribute('height', String(height))
+      await expect(page.locator('.stage canvas')).toHaveAttribute('width', String(width))
+      await expect(page.locator('.stage canvas')).toHaveAttribute('height', String(height))
     }
     await expect(page.locator('.icon')).toBeInViewport({ ratio: 1 })
     await expect(page.locator('.actions')).toHaveCSS('opacity', '1')
@@ -187,6 +187,7 @@ test('orientation changes preserve a settled anchor, recalculate buffers and unp
   await settle(page)
   await expect(page.locator('.conclusion')).toHaveCSS('opacity', '1')
   await page.getByRole('link', { name: 'Features' }).click()
+  await atTarget('#features')
   for (const [width, height] of [...rotations, [667, 320]]) {
     await page.setViewportSize({ width, height })
     await atTarget('#features')
@@ -205,7 +206,7 @@ test('motion preference switches keep the same arrival point and remove interact
   await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
   await expect(page.locator('.still-wrap svg')).toHaveCount(2)
   await expect(page.locator('.mark img')).toBeVisible()
-  await expect(page.locator('canvas')).toBeHidden()
+  await expect(page.locator('.stage canvas')).toBeHidden()
   await expect(page.locator('.actions')).toBeInViewport({ ratio: 1 })
   await capture(page, '17-reduced-motion', true)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -242,10 +243,10 @@ for (const fallback of ['disabled JS', 'no canvas', 'drawing error', 'lost conte
       if (fallback === 'lost context') {
         await expect(page.locator('.stage')).toHaveCSS('position', 'sticky')
         await move(page, 0.53)
-        await page.locator('canvas').dispatchEvent('contextlost')
+        await page.locator('.stage canvas').dispatchEvent('contextlost')
       }
       await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
-      await expect(page.locator('canvas')).toBeHidden()
+      await expect(page.locator('.stage canvas')).toBeHidden()
       await expect(page.locator('.still')).toHaveCount(3)
       await expect(page.locator('.mark img')).toBeVisible()
       await expect(page.locator('.actions')).not.toHaveAttribute('inert')
@@ -270,35 +271,46 @@ test('double text size reflows the art, downloads and expanded copy on narrow sc
   await open(page)
   await page.addStyleTag({ content: 'html { font-size: 200% }' })
   await page.getByRole('button', { name: 'Expand all' }).click()
-  await page.locator('.settings summary').click()
+  await expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3)
   await settledPanels(page)
-  await expect(page.locator('.settings p')).toBeVisible()
+  await expect(page.locator('.presets span:visible')).toHaveCount(10)
   for (const [width, height] of [[390, 844], [320, 568], [568, 320], [720, 450]]) {
     await page.setViewportSize({ width, height })
     await page.evaluate(() => scrollTo(0, 0))
     await settle(page)
     await expect(page.locator('.stage')).not.toHaveCSS('position', 'sticky')
     await noOverflow(page)
+    const lines = await page.locator('.installer').evaluateAll(links => links.map(link => {
+      const label = Array.from(link.childNodes).find(n => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())!
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      return [...range.getClientRects()].filter(r => r.width > 0).length
+    }))
+    expect(lines).toEqual([1, 1, 1])
   }
 })
 
-test('English metadata, local assets, accessible controls and typography-only Features', async ({ page }) => {
+test('English metadata, local assets, accessible controls and functional Features', async ({ page }) => {
   const requests: string[] = []
   page.on('request', request => requests.push(request.url()))
   await open(page)
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.locator('[name=robots]')).toHaveAttribute('content', /noindex/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(/Anamorph.*Stereo imaging plug-in/i)
-  await expect(page.locator('video, audio, iframe, #features :is(img, svg, canvas, picture)')).toHaveCount(0)
+  await expect(page.locator('video, audio, iframe, #features :is(img, svg, picture), #features canvas:visible')).toHaveCount(0)
+  expect(requests.filter(url => url.endsWith('.mp3'))).toEqual([])
   expect(requests.every(url => url.startsWith(page.url()) && !url.includes('reference/'))).toBe(true)
   await page.getByRole('link', { name: 'Features' }).click()
+  await expect(page.locator('#features-title')).toBeInViewport()
   await page.locator('#expand').click()
-  await page.locator('.settings summary').click()
+  await expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3)
   await settledPanels(page)
-  const tooSmall = await page.evaluate(() => Array.from(document.querySelectorAll('a, button, input, summary'))
+  expect(requests.filter(url => url.endsWith('.mp3'))).toHaveLength(1)
+  const tooSmall = await page.evaluate(() => Array.from(document.querySelectorAll('a, button, input, select, summary, [role=slider]'))
     .filter(el => {
       const { width, height } = el.getBoundingClientRect()
-      return width && (height < 44 || width < 44)
+      const minimum = el.matches('.plot .control') ? 24 : 44
+      return width && (height < minimum || width < minimum)
     }).map(el => el.textContent?.trim()))
   expect(tooSmall).toEqual([])
   const report = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -316,7 +328,7 @@ test('holds reuse their image and neither resting nor offscreen stages run a dra
     }
     const clear = CanvasRenderingContext2D.prototype.clearRect
     CanvasRenderingContext2D.prototype.clearRect = function (...args) {
-      if (this.canvas.isConnected) stats.draws++
+      if (this.canvas.matches('.stage canvas')) stats.draws++
       clear.apply(this, args)
     }
   })
@@ -332,6 +344,7 @@ test('holds reuse their image and neither resting nor offscreen stages run a dra
   expect(await count()).toEqual(resting)
   await page.goto('./#features')
   await page.locator('#expand').click()
+  await expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3)
   await settledPanels(page)
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
   await settle(page)
@@ -382,10 +395,8 @@ for (const downloads of fixtures) {
       await page.goto('./#download')
       await expect(page.locator('.actions')).not.toHaveAttribute('inert')
       await expect(page.getByRole('link', { name: /Download Anamorph/ })).toHaveCount(available)
-      await expect(page.locator('.installer:disabled')).toHaveCount(3 - available)
-      if (available === 1) await expect(page.locator('#availability')).toHaveText(
-        'macOS is unavailable in this preview. Linux is unavailable in this preview.')
-      else await expect(page.locator('#availability')).toHaveCount(0)
+      await expect(page.locator('.installer[href^="#formats-"]')).toHaveCount(3 - available)
+      await expect(page.locator('.installer:disabled, #availability')).toHaveCount(0)
       await noOverflow(page)
       await capture(page, available === 3 ? '19-enabled-fixture' : '20-partial-fixture')
       await page.locator('#download').focus()
@@ -402,12 +413,69 @@ for (const downloads of fixtures) {
   })
 }
 
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test('download rims follow scroll and only legible actions accept input at ' + width, async ({ browser, baseURL }) => {
+    const touch = width === 390
+    const page = await browser.newPage({ baseURL, hasTouch: touch, viewport: { width, height } })
+    try {
+      await open(page)
+      const actions = page.locator('.actions')
+      const buttons = page.locator('.installer')
+      await buttons.evaluateAll(links => links.forEach(el => el.addEventListener('click', event => {
+        event.preventDefault()
+        el.setAttribute('data-hit', 'true')
+      })))
+      const offsets = () => buttons.evaluateAll(links =>
+        links.map(el => parseFloat(getComputedStyle(el, '::before').left)))
+      async function activate() {
+        for (const link of await buttons.all()) {
+          const { x, y, width, height } = (await link.boundingBox())!
+          if (touch) await page.touchscreen.tap(x + width / 2, y + height / 2)
+          else await page.mouse.click(x + width / 2, y + height / 2)
+        }
+      }
+      await move(page, .94)
+      const early = await offsets()
+      await expect(actions).toHaveAttribute('inert', '')
+      await activate()
+      await expect(page.locator('.installer[data-hit]')).toHaveCount(0)
+      await move(page, .955)
+      const partial = await offsets()
+      const opacity = await actions.evaluate(el => Number(getComputedStyle(el).opacity))
+      expect(opacity).toBeGreaterThan(.58)
+      expect(opacity).toBeLessThan(.8)
+      await expect(actions).not.toHaveAttribute('inert')
+      await activate()
+      await expect(page.locator('.installer[data-hit]')).toHaveCount(3)
+      await buttons.first().focus()
+      await expect(buttons.first()).toBeFocused()
+      await move(page, 1)
+      const final = await offsets()
+      for (let i = 0; i < 3; i++) {
+        expect(early[i] - partial[i]).toBeGreaterThan(10)
+        expect(partial[i] - final[i]).toBeGreaterThan(10)
+      }
+      await move(page, .955)
+      expect(await offsets()).toEqual(partial)
+      await move(page, .94)
+      await expect(actions).toHaveAttribute('inert', '')
+      await expect(buttons.first()).not.toBeFocused()
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await expect(page.locator('.opening')).not.toHaveClass(/motion/)
+      await expect(actions).not.toHaveAttribute('inert')
+      expect(await offsets()).toEqual(final)
+    } finally {
+      await page.close()
+    }
+  })
+}
+
 test('pointer, press and reduced motion on a local enabled fixture and the feature index', async ({ page }) => {
   await enableFixture(page, fixtures[1])
   await open(page, '#download')
   await expect(page.locator('.actions')).not.toHaveAttribute('inert')
   const windows = page.getByRole('link', { name: 'Download Anamorph for Windows' })
-  const arrow = windows.locator('svg')
+  const arrow = windows.locator('.download-arrow')
   await expect(arrow).toHaveCSS('transform', 'none')
   await capture(page, '19-enabled-fixture')
   const rim = await windows.evaluate(el => getComputedStyle(el).borderColor)
@@ -433,9 +501,10 @@ test('pointer, press and reduced motion on a local enabled fixture and the featu
     await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))))
     await capture(page, i ? '22-bands-hover' : '21-width-hover')
     await row.click()
+    if (i === 1) await expect(page.locator('[data-demo=bands]')).toHaveAttribute('aria-busy', 'false')
     await settledPanels(page)
     await page.mouse.move(10, 10)
-    await capture(page, i ? '24-wide-master-pointer' : '23-mono-to-stereo-pointer')
+    await capture(page, i ? '24-multiband-pointer' : '23-algorithms-pointer')
     await row.click()
     await settledPanels(page)
   }
@@ -448,4 +517,40 @@ test('pointer, press and reduced motion on a local enabled fixture and the featu
   await expect(windows).toHaveCSS('transition-duration', '0s')
   await windows.press('Enter')
   await expect(page).toHaveURL(fixtures[1].Windows!)
+})
+test('the three OS marks lead to their highlighted formats until approved URLs are configured', async ({ page }) => {
+  await open(page, '#download')
+  for (const platform of release.formats) {
+    if (release.downloads[platform.system]) continue
+    const button = page.getByRole('link', { name: platform.system + ' formats' })
+    await expect(button.locator('.os:first-child')).toBeVisible()
+    await button.click()
+    const row = page.locator('#formats-' + platform.system)
+    await expect(row).toBeInViewport({ ratio: 1 })
+    await expect(row).toBeFocused()
+    await expect(row.locator('dt')).toHaveCSS('color', 'rgb(53, 208, 192)')
+    await expect(row.locator('dd')).toHaveText(platform.formats)
+    await page.goBack()
+    await expect(page.locator('.platforms')).toBeInViewport({ ratio: 1 })
+  }
+})
+
+test('Features and Back to top animate on activation, respecting reduced motion', async ({ page }) => {
+  await open(page)
+  for (const reduce of [false, true]) {
+    await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' })
+    await settle(page)
+    for (const target of ['features', 'top']) {
+      const link = page.locator('.jump[href="#' + target + '"]')
+      await link.hover()
+      await expect(link.locator('.arrow')).toHaveCSS('animation-name', reduce ? 'none' : 'travel')
+      const behavior = await link.evaluate(el => new Promise<string>(resolve => {
+        el.addEventListener('click', () => resolve(getComputedStyle(document.documentElement).scrollBehavior), { once: true })
+        ;(el as HTMLAnchorElement).click()
+      }))
+      expect(behavior).toBe(reduce ? 'auto' : 'smooth')
+      await expect.poll(() => page.locator('#' + target).evaluate(el => Math.abs(el.getBoundingClientRect().top))).toBeLessThan(1.5)
+      await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto')
+    }
+  }
 })

@@ -56,7 +56,9 @@ test('a real 200% Chromium zoom reflows text and keeps the opening, downloads an
     await page.goto('./#features')
     await captureZoom('21-zoom-200-features', '#features-title')
     await page.locator('#expand').click()
-    await page.locator('.settings summary').click()
+    await expect(page.locator('[data-demo=compare]')).toHaveAttribute('aria-busy', 'false')
+    await page.getByRole('radio', { name: 'Vocal Air' }).check()
+    await expect(page.locator('.scope-preset option:checked')).toHaveText('Vocal Air')
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(720)
   } finally {
     await context.close()
@@ -72,7 +74,7 @@ test('touch swipe drives the reveal and first taps operate native navigation and
     await page.evaluate(() => document.fonts.ready)
     await settle(page)
     // The backing store is capped at 2× on a 3× screen.
-    await expect(page.locator('canvas')).toHaveAttribute('width', '780')
+    await expect(page.locator('.stage canvas')).toHaveAttribute('width', '780')
     const touch = await page.context().newCDPSession(page)
     async function drag(x: number, y: number, dx: number, dy: number) {
       await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
@@ -96,6 +98,40 @@ test('touch swipe drives the reveal and first taps operate native navigation and
     await page.locator('#features').screenshot({ path: capturePath(page, '14-features-touch') })
     await page.locator('.measure > details > summary').nth(1).tap()
     await expect(page.locator('.measure > details[open]')).toHaveCount(2)
+    const plot = page.locator('.plot')
+    await expect(page.locator('[data-demo=bands]')).toHaveAttribute('aria-busy', 'false')
+    await expect(page.locator('.panel[style*="overflow: clip"]')).toHaveCount(0)
+    await plot.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await settle(page)
+    const box = (await plot.boundingBox())!
+    const split = page.getByRole('slider', { name: 'Split 2 frequency' })
+    const rect = (await split.boundingBox())!
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2
+    const scroll = await page.evaluate(() => scrollY)
+    await drag(x, y, 22, 0)
+    await expect(split).not.toHaveAttribute('aria-valuenow', '800')
+    expect(await page.evaluate(() => scrollY)).toBe(scroll)
+    const label = box.y + box.height - 15
+    for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + 22, label)
+    const input = page.getByRole('textbox', { name: 'Split frequency' })
+    await expect(input).toBeFocused()
+    await input.fill('800')
+    await input.press('Enter')
+    await expect(split).toHaveAttribute('aria-valuenow', '800')
+    await drag(x, y, 0, -85)
+    await expect(page.locator('.split')).toHaveCount(2)
+    await page.touchscreen.tap(x, box.y + 45)
+    await expect(page.locator('.split')).toHaveCount(3)
+    await page.touchscreen.tap(box.x + 13, box.y + box.height - 30)
+    await expect(page.locator('.split')).toHaveCount(2)
+    const band = page.getByRole('slider', { name: 'Band 1 width' })
+    const knob = (await band.boundingBox())!
+    await drag(knob.x + knob.width / 2, knob.y + knob.height / 2, 0, -23)
+    expect(Number(await band.getAttribute('aria-valuenow'))).toBeGreaterThan(100)
+    const solo = page.getByRole('button', { name: 'Solo band 2' })
+    await solo.tap()
+    await expect(solo).toHaveAttribute('aria-pressed', 'true')
+
     await page.goto('./#download')
     await settle(page)
     await expect(page.locator('.actions')).toHaveCSS('opacity', '1')

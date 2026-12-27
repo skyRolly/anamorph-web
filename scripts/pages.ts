@@ -2,12 +2,14 @@ import { strict as assert } from 'node:assert'
 import { createHash } from 'node:crypto'
 import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
+import { presets, sources } from '../src/demo/catalog.ts'
 import { platforms, release } from '../src/release.ts'
 import { pagesTarget } from './pages-target.ts'
 
 const { sha, url } = pagesTarget()
 const marker = `<meta name="anamorph-commit" content="${sha}">`
 const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex')
+const notices = ['Geist-LICENSE.txt', 'SpaceGrotesk-LICENSE.txt', 'FontAwesome-NOTICE.txt']
 type Manifest = Record<string, string>
 
 function prepare() {
@@ -16,14 +18,22 @@ function prepare() {
   // The Pages archiver dereferences symlinks. Reject them before stamping
   // any files, along with unexpected public files and source maps.
   const files: string[] = []
+  const banks = new Set(Object.keys(sources))
   for (const entry of readdirSync('dist', { recursive: true, withFileTypes: true })) {
     const file = `${entry.parentPath}/${entry.name}`.replace(/^dist\//, '')
     if (entry.isDirectory() && file === 'assets') continue
     const asset = /^assets\/[\w.-]+-[\w-]{8}\.(?:css|js|woff2|svg|png|jpe?g|avif|webp)$/
-    assert(entry.isFile() && (['index.html', 'Geist-LICENSE.txt'].includes(file) || asset.test(file)),
+    assert(entry.isFile(), 'Expected a regular file: ' + file)
+    const audio = /^assets\/(\w+)-[\w-]{8}\.mp3$/.exec(file)
+    if (audio) {
+      assert(banks.delete(audio[1]), 'Unexpected audio bank: ' + file)
+      assert(readFileSync('dist/' + file).equals(readFileSync('src/demo/audio/' + audio[1] + '.mp3')))
+    }
+    assert(file === 'index.html' || notices.includes(file) || asset.test(file) || audio,
       `Unexpected production file: ${file}`)
     files.push(file)
   }
+  assert.equal(banks.size, 0, 'Missing audio bank')
   const html = readFileSync(index, 'utf8')
   assert(html.includes('<meta name="robots" content="noindex, nofollow">'))
   assert(html.includes('<title>Anamorph — Stereo imaging plug-in by RollyTech</title>'))
@@ -35,24 +45,30 @@ function prepare() {
   assert.equal(hash(readFileSync('dist/' + images[0][1])), 'b7dd6efd377125a08360f1ce2bf5c82450bf05932d70a7c957f329b73bc29b0e')
   assert(html.includes('id="download"') && html.includes('href="#download"') && html.includes('id="features"'))
   assert(html.includes('<h1 id="name">Anamorph') && html.includes('Precise. Essential. Unbound.'))
-  assert(!/id="study"|type="range"|interactive vectorscope|See the stereo field/.test(html))
-  const controls = [...html.matchAll(/<(a|button) [^>]*class="installer" [^>]*>([^<]+)</g)]
+  assert(!/id="study"|See the stereo field|unavailable in this preview/.test(html))
+  const controls = [...html.matchAll(/<a class="installer" ([^>]+)>\s*<svg class="os"[^>]*><path[^>]+><\/svg>\s*(\w+)/g)]
   assert.deepEqual(controls.map(m => m[2]), [...platforms])
   for (const [i, platform] of platforms.entries()) {
     const url = release.downloads[platform]
-    const [tag, kind] = controls[i]
-    assert(tag.includes(`aria-label="Download Anamorph for ${platform}"`))
-    if (url) assert(kind === 'a' && tag.includes('href="https://'))
-    else assert(kind === 'button' && tag.includes('disabled aria-describedby="availability"') && !tag.includes('href='))
+    const tag = controls[i][1]
+    if (url) {
+      assert(tag.includes('aria-label="Download Anamorph for ' + platform + '"'))
+      assert(tag.includes('href="' + new URL(url).href.replaceAll('&', '&amp;') + '"'))
+    } else {
+      assert(tag.includes('href="#formats-' + platform + '"'))
+      assert(html.includes('id="formats-' + platform + '"'))
+    }
   }
-  if (platforms.every(p => !release.downloads[p])) assert(html.includes('Downloads are unavailable in this preview.'))
-  assert(html.includes('Mono To Stereo') && html.includes('Wide Master'))
+  assert.deepEqual([...html.matchAll(/data-demo="(\w+)"/g)].map(m => m[1]), ['bands', 'scope', 'compare'])
+  const choices = [...html.matchAll(/name="preset"[^>]*>\s*<span>([^<]+)<\/span>/g)]
+  assert.deepEqual(choices.map(m => m[1]), presets)
   assert(!/anamorph-commit|localhost|127\.0\.0\.1|\/(?:reference|node_modules|src)\/|(?:href|src)="\//i.test(html),
     'Unexpected development URL, root-relative asset or previously stamped build')
   assert.match(html, /<script type="module"[^>]+src="\.\/assets\/[^"]+\.js"/)
   assert.match(html, /<link rel="stylesheet"[^>]+href="\.\/assets\/[^"]+\.css"/)
   assert.match(html, /href="\.\/assets\/geist-[^"]+\.woff2"/)
-  assert(readFileSync('dist/Geist-LICENSE.txt').equals(readFileSync('public/Geist-LICENSE.txt')))
+  assert(files.some(file => file.startsWith('assets/space-grotesk-') && file.endsWith('.woff2')))
+  for (const file of notices) assert(readFileSync('dist/' + file).equals(readFileSync('public/' + file)))
   writeFileSync(index, html.replace('</head>', `  ${marker}\n  </head>`))
 
   for (const file of files) {
@@ -71,7 +87,7 @@ function prepare() {
 
 async function verify() {
   const manifest: Manifest = JSON.parse(process.env.PAGES_MANIFEST || '{}')
-  assert(manifest['index.html'] && manifest['Geist-LICENSE.txt'], 'Missing build manifest')
+  assert(manifest['index.html'] && notices.every(file => manifest[file]), 'Missing build manifest')
   const deadline = Date.now() + 11 * 60_000
   async function check(file: string) {
     const target = file === 'index.html' ? url : new URL(file, url)
