@@ -39,6 +39,21 @@ async function noOverflow(page: Page) {
   expect(results).toEqual({ overflow: 0, clipped: [] })
 }
 
+test('dragging page text and double-clicking a heading leave no selection', async ({ page }) => {
+  await open(page, '#features')
+  const title = page.locator('#features-title')
+  await title.dblclick()
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('')
+  const box = (await title.boundingBox())!
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + 10, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width - 10, y, { steps: 5 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('')
+  await expect(page.locator(':is(a, img):not([draggable="false"])')).toHaveCount(0)
+})
+
 for (const [width, height] of [[1440, 900], [390, 844], [667, 320]]) {
   test(`keyboard, skip link, download arrival, refresh and history at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })

@@ -43,6 +43,8 @@ npm run review
 
 ## Interactive Features
 
+Long presses, double-clicks and drags on page text and controls do not start a text selection. This also prevents selecting a passage of product copy to translate it. Links and images keep their native menus but cannot be dragged away. Tab and Shift+Tab move between controls. The split frequency field supports normal text selection, copying, pasting and editing.
+
 Opening rows 02–04 loads the demo code and one stereo MP3. The initial page and Algorithms row request no audio. Play starts on a user gesture. All three Play/Pause buttons control the same player, source and loop position. Closing the controlling row or leaving the page pauses playback. A failed audio request can be retried with Play.
 
 Changing presets in row 03 or 04 recalls the factory Multiband settings in row 02 and keeps the loop position. Returning from Bypass to the same preset in row 03 preserves edits. Clicking a preset in row 04 always recalls it, even when it is already selected. All ten presets enable four bands at 180, 800 and 3000 Hz with Solo cleared. Wide Master sets the widths to 90%, 100%, 100% and 125%. The other nine use 100% in every band. These values follow the plug-in’s [parameter defaults](https://github.com/skyRolly/Anamorph/blob/84199ea6c66459395cb51a5bf4ad4019e4445fc3/src/PluginParameters.cpp#L280-L296) and [factory overrides](https://github.com/skyRolly/Anamorph/blob/84199ea6c66459395cb51a5bf4ad4019e4445fc3/src/PresetManager.cpp#L29-L51).

@@ -16,7 +16,7 @@ function destination(href: string) {
 
 function link(label: string, href: string) {
   if (!label.trim()) throw new Error('Expected a link label.')
-  return `<a href="${destination(href)}">${escape(label)}</a>`
+  return `<a draggable="false" href="${destination(href)}">${escape(label)}</a>`
 }
 
 const icons = { macOS: faApple, Windows: faWindows, Linux: faLinux }
@@ -27,7 +27,7 @@ function installers(urls: Release['downloads']) {
     const href = url === undefined ? `#formats-${platform}` : destination(url)
     const label = url === undefined ? `${platform} formats` : `Download Anamorph for ${platform}`
     const [width, height, , , path] = icons[platform].icon
-    return `<a class="installer" aria-label="${label}" href="${href}">
+    return `<a class="installer" aria-label="${label}" href="${href}" draggable="false">
       <svg class="os" aria-hidden="true" width="22" height="22" viewBox="0 0 ${width} ${height}"><path d="${path}"/></svg>
       ${platform}
       <svg class="download-arrow" aria-hidden="true" width="19" height="22" viewBox="0 0 20 22">
@@ -63,7 +63,7 @@ function productViews(captures: Release['captures']) {
     const src = escape(capture.src)
     return [{
       button: `<label><input type="radio" name="view" value="${key}" ${key === 'simple' ? 'checked' : ''}>${label}</label>`,
-      image: `<a class="${key}" href="${src}" aria-label="Inspect the ${label} view at full size"><img src="${src}" loading="lazy" alt="${escape(capture.alt)}"></a>`,
+      image: `<a class="${key}" href="${src}" aria-label="Inspect the ${label} view at full size" draggable="false"><img src="${src}" loading="lazy" alt="${escape(capture.alt)}" draggable="false"></a>`,
     }]
   })
   if (!images.length) return ''

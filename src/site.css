@@ -38,6 +38,17 @@
 *, *::before, *::after { box-sizing: border-box }
 body, h1, h2, h3, p, dl, dd, fieldset { margin: 0 }
 [hidden] { display: none !important }
+/* A hold or drag can start on a control label or the copy beside it. */
+body, a, button, select, summary {
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Keep the native menus for links and editable text. */
+button, summary { -webkit-touch-callout: none }
+:read-write {
+  -webkit-user-select: text;
+  user-select: text;
+}
 a, button, summary, .captures label { cursor: pointer }
 input, select { font: inherit }
 a, button {
