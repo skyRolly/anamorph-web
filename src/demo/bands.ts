@@ -169,8 +169,7 @@ export class Bands implements BandSettings {
   // Use its full height for both taps, including rounded touch coordinates.
   frequencyLabel({ x, y }: Point) {
     if (Math.abs(y - (this.height - 14.5)) > 7.5) return -1
-    // In the label row a neighbouring line can run through the text.
-    // Only the readout centres determine which editor opens.
+    // This identifies the label slot. A bare line can occupy the same space.
     return nearest(this.labelCenters(), x, 22)
   }
 
@@ -180,8 +179,7 @@ export class Bands implements BandSettings {
     const close = nearest(positions, x, touch ? 12 : 7)
     const label = this.frequencyLabel(point)
     if (label >= 0) {
-      // A displaced readout owns a drag over another line only while painted.
-      // Double taps resolve the readout separately, even between touch releases.
+      // A displaced readout takes precedence over a line only while painted.
       return { kind: 'split', index: close >= 0 && !labelVisible?.(label) ? close : label }
     }
     const edges = [1, ...positions, this.width - 1]

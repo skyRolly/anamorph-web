@@ -30,7 +30,7 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   let gesture: Gesture | undefined
   let wheel: { target: Control, anchor: Point } | undefined
   let timer: number | undefined
-  let tap: { time: number, point: Point } | undefined
+  let tap: { time: number, point: Point, target: Control } | undefined
 
   function point(e: MouseEvent) {
     const box = plot.getBoundingClientRect()
@@ -88,7 +88,10 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     input.select()
     repaint()
   }
-  input.addEventListener('input', () => { textEdited = true })
+  input.addEventListener('input', e => {
+    // Undo can restore a rounded label without intending to commit the rounding.
+    textEdited = !(e instanceof InputEvent && e.inputType === 'historyUndo' && input.value === input.defaultValue)
+  })
   input.addEventListener('blur', () => closeInput(true))
   input.addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== 'Escape') return
@@ -103,10 +106,11 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     changed(true)
   }
 
-  function doubleClick(p: Point) {
-    const i = model.frequencyLabel(p)
-    if (i >= 0) edit(i)
-    else reset(hit(p))
+  function doubleClick(p: Point, firstTap?: Control) {
+    const target = hit(p)
+    if (target.kind !== 'split' || model.frequencyLabel(p) < 0) return reset(target)
+    // Releasing the first touch can hide a readout over a different line.
+    edit(firstTap?.kind === 'split' ? firstTap.index : target.index)
   }
 
   function hold() {
@@ -191,9 +195,10 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     changed()
     if (e?.pointerType === 'touch' && p && Math.hypot(p.x - origin.x, p.y - origin.y) < 6) {
       if (tap && e.timeStamp - tap.time < 350 && Math.hypot(p.x - tap.point.x, p.y - tap.point.y) < 12) {
+        const first = tap.target
         tap = undefined
-        doubleClick(p)
-      } else tap = { time: e.timeStamp, point: p }
+        doubleClick(p, first)
+      } else tap = { time: e.timeStamp, point: p, target }
     }
   }
   plot.addEventListener('pointerup', e => { if (gesture?.pointer === e.pointerId) release(e) })
