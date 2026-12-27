@@ -1,4 +1,3 @@
-import './demo.css'
 import { duration, loopStart } from './catalog.ts'
 import { editor } from './editor.ts'
 import { fit } from './graphics.ts'
@@ -144,6 +143,7 @@ export function mount(reduced: MediaQueryList) {
   }
 
   scope.hidden = !supportsAudio
+  features.classList.add('demos-ready')
   const sizes = new ResizeObserver(entries => {
     for (const { target, contentRect } of entries) {
       const w = Math.round(contentRect.width), h = Math.round(contentRect.height)

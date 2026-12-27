@@ -115,7 +115,9 @@ test('touch swipe drives the reveal and first taps operate native navigation and
     for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + 22, label)
     const input = page.getByRole('textbox', { name: 'Split frequency' })
     await expect(input).toBeFocused()
-    await input.fill('800')
+    await expect(input).toHaveJSProperty('selectionStart', 0)
+    await expect(input).toHaveJSProperty('selectionEnd', (await input.inputValue()).length)
+    await page.keyboard.type('800')
     await input.press('Enter')
     await expect(split).toHaveAttribute('aria-valuenow', '800')
     await drag(x, y, 0, -85)
@@ -131,6 +133,21 @@ test('touch swipe drives the reveal and first taps operate native navigation and
     const solo = page.getByRole('button', { name: 'Solo band 2' })
     await solo.tap()
     await expect(solo).toHaveAttribute('aria-pressed', 'true')
+
+    // A transient touch selection can disappear again on release.
+    const selection = await page.evaluateHandle(() => {
+      const state = { started: false }
+      document.addEventListener('selectstart', () => { state.started = true }, { once: true })
+      return state
+    })
+    const header = (await page.locator('.module-head').boundingBox())!
+    for (const x of [header.x + 30, header.x + header.width - 12]) {
+      const y = header.y + header.height / 2
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      await page.waitForTimeout(800) // Hold on the module title, then the On label.
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    expect(await selection.jsonValue()).toEqual({ started: false })
 
     await page.goto('./#download')
     await settle(page)

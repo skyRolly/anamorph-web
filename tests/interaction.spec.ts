@@ -39,6 +39,21 @@ async function noOverflow(page: Page) {
   expect(results).toEqual({ overflow: 0, clipped: [] })
 }
 
+test('dragging page text and double-clicking a heading leave no selection', async ({ page }) => {
+  await open(page, '#features')
+  const title = page.locator('#features-title')
+  await title.dblclick()
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('')
+  const box = (await title.boundingBox())!
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + 10, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width - 10, y, { steps: 5 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('')
+  await expect(page.locator(':is(a, img):not([draggable="false"])')).toHaveCount(0)
+})
+
 for (const [width, height] of [[1440, 900], [390, 844], [667, 320]]) {
   test(`keyboard, skip link, download arrival, refresh and history at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
@@ -84,6 +99,10 @@ for (const [width, height] of [[1440, 900], [390, 844], [768, 1024]]) {
     await open(page, '#features')
     const summaries = page.locator('.measure > details > summary')
     const expanded = page.locator('.measure > details[open]')
+    const lateStyles: string[] = []
+    page.on('request', request => {
+      if (request.resourceType() === 'stylesheet') lateStyles.push(request.url())
+    })
     await expect(expanded).toHaveCount(0)
     await expect(page.locator('.feature')).toHaveText(['Create width.', 'Shape each band.', 'Inspect the signal.', 'Compare by ear.'])
     await expect(page.locator('.summary')).toHaveText([
@@ -98,6 +117,14 @@ for (const [width, height] of [[1440, 900], [390, 844], [768, 1024]]) {
       if (i > 0) await expect(expanded.locator('[data-demo]')).toHaveAttribute('aria-busy', 'false')
       await settledPanels(page)
       await expect(summary).toBeFocused()
+      if (i === 1) {
+        // A late stylesheet can move WebKit focus back to the #features fragment.
+        expect(lateStyles).toEqual([])
+        await page.keyboard.press('Tab')
+        await expect(page.getByRole('switch', { name: 'Multiband' })).toBeFocused()
+        await page.keyboard.press('Shift+Tab')
+        await expect(summary).toBeFocused()
+      }
       const panel = expanded.locator(':scope > .panel')
       await expect(panel).toBeVisible()
       expect(await panel.evaluate(el => el.clientHeight >= el.scrollHeight - 1)).toBe(true)
