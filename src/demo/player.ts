@@ -1,8 +1,8 @@
-import { duration, initialPreset, loopStart, presets } from './catalog.ts'
+import { duration, initialPreset, loopStart } from './catalog.ts'
+import { decodeBank, decodeLoop, downloaded, type Loop } from './audio.ts'
 import { crossover } from './filters.ts'
 import type { BandSettings } from './bands.ts'
 
-const urls = import.meta.glob<string>('./audio/*.mp3', { query: '?url', import: 'default', eager: true })
 export type Stereo = { left: Float32Array<ArrayBuffer>, right: Float32Array<ArrayBuffer>, rate: number }
 
 function monitor(ctx: AudioContext) {
@@ -48,12 +48,12 @@ function monitor(ctx: AudioContext) {
   return { input, read }
 }
 
-function voice(ctx: AudioContext, buffer: AudioBuffer, destination: AudioNode, preset: number,
+function voice(ctx: AudioContext, loop: Loop, destination: AudioNode,
   offset: number, bands?: BandSettings, previous?: { start: number, stop(time: number): void }) {
   const source = ctx.createBufferSource()
-  source.buffer = buffer
+  source.buffer = loop.buffer
   source.loop = true
-  source.loopStart = loopStart(preset, buffer.duration)
+  source.loopStart = loop.start
   source.loopEnd = source.loopStart + duration
   const bank = bands && crossover(ctx, source, bands)
   const level = ctx.createGain()
@@ -95,8 +95,8 @@ export class Player {
   buffer?: AudioBuffer
   signal: Stereo = { left: new Float32Array(8192), right: new Float32Array(8192), rate: 48000 }
 
-  private request?: AbortController
-  private decoder?: OfflineAudioContext
+  private request = 0
+  private cue?: { preset: number, loop?: Loop }
   private ctx?: AudioContext
   private monitor?: ReturnType<typeof monitor>
   private current?: ReturnType<typeof voice>
@@ -116,37 +116,40 @@ export class Player {
   }
 
   get render() { return this.bypass ? -1 : this.preset }
+  get sounding() { return !!this.current }
+  get waiting() { return this.loading && !downloaded(this.source) }
 
-  // One bank per source keeps all eleven versions sample-aligned. Only the
-  // selected source is fetched, with no AudioContext or sound until a gesture.
   async load(source = this.source) {
-    this.request?.abort()
-    const request = this.request = new AbortController()
-    this.remember()
-    this.buffer = undefined
-    this.loading = true
+    if (this.source === source && (this.loading || this.buffer)) return
+    const request = ++this.request
     this.source = source
     this.error = ''
-    this.notify()
+    this.loading = true
+    this.buffer = undefined
+    this.cue = undefined
+    this.sync()
     try {
-      const response = await fetch(urls['./audio/' + source + '.mp3'], { signal: request.signal })
-      if (!response.ok) throw new Error('Audio request failed')
-      const bytes = await response.arrayBuffer()
-      this.decoder ??= new OfflineAudioContext(2, 1, 48000)
-      const decoded = await this.decoder.decodeAudioData(bytes)
-      if (request.signal.aborted) return
-      if (decoded.numberOfChannels !== 2 || decoded.duration < loopStart(presets.length - 1, decoded.duration) + duration) {
-        throw new Error('Incomplete audio')
-      }
-      this.buffer = decoded
-      this.loading = false
-      this.sync()
+      const decoded = await decodeBank(source, () => this.request === request)
+      if (!decoded || this.request !== request) return
+      this.ready(decoded)
     } catch {
-      if (request.signal.aborted) return
+      if (this.request !== request) return
+      this.cue = undefined
       this.loading = false
       this.error = 'Audio could not load. Press play to retry.'
       this.pause()
     }
+  }
+
+  private ready(bank: AudioBuffer) {
+    this.buffer = bank
+    this.loading = false
+    // An early loop is already sample-aligned. Don't restart it just because
+    // the other ten renders are now available for instant preset changes.
+    const started = this.cue?.loop && this.current
+    this.cue = undefined
+    if (started) this.notify()
+    else this.sync()
   }
 
   async toggle() {
@@ -159,7 +162,7 @@ export class Player {
       const ready = this.ctx.resume()
       this.playing = true
       if (!this.buffer && !this.loading) void this.load()
-      this.sync()
+      else this.sync()
       await ready
     } catch {
       this.error = 'Audio playback could not start.'
@@ -194,13 +197,27 @@ export class Player {
 
   sync() {
     this.frozen = false
-    if (this.playing && this.buffer) {
-      // Multiband follows the selected factory render. Only global Bypass
-      // skips both stages and plays the unprocessed loop.
-      this.current = voice(this.ctx!, this.buffer, this.monitor!.input, this.render, this.offset,
-        this.bypass ? undefined : this.settings(), this.current)
-    } else this.remember()
+    const preset = this.render
+    if (!this.playing) this.remember()
+    else if (this.buffer) this.play({ buffer: this.buffer, start: loopStart(preset, this.buffer.duration) })
+    else if (this.loading && this.cue?.preset !== preset) void this.prepareLoop(preset)
+    else if (this.cue?.loop) this.play(this.cue.loop)
     this.notify()
+  }
+
+  // Keep the previous voice running until we can crossfade. A browser that
+  // can't decode a fragment simply waits for the full bank from the same file.
+  private async prepareLoop(preset: number) {
+    const cue = this.cue = { preset }
+    const loop = await decodeLoop(this.source, preset, () => this.cue === cue).catch(() => undefined)
+    if (!loop || this.cue !== cue) return
+    this.cue.loop = loop
+    if (this.playing) this.sync()
+  }
+
+  private play(loop: Loop) {
+    this.current = voice(this.ctx!, loop, this.monitor!.input, this.offset,
+      this.bypass ? undefined : this.settings(), this.current)
   }
 
   updateBands() {
@@ -213,10 +230,10 @@ export class Player {
 
   read() {
     const { signal, buffer } = this
-    if (!buffer) return
     if (this.current) {
       this.monitor!.read(signal)
     } else if (!this.frozen) {
+      if (!buffer) return
       // A stationary window of the same music keeps the instruments legible
       // before play. On pause retain the actual processed samples above,
       // including a solo or live split. On seek read the new position.

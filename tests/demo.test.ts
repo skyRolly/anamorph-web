@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Meters, Spectrum } from '../src/demo/analysis.ts'
 import { Bands, formatHz, frequency, parseHz, widthY, xAt } from '../src/demo/bands.ts'
 import { duration, loopStart, presets, sources } from '../src/demo/catalog.ts'
+import { loopFrames } from '../src/demo/mp3.ts'
 
 const near = (a: number, b: number, tolerance = .0001) =>
   assert.ok(Math.abs(a - b) < tolerance, a + ' differs from ' + b)
@@ -325,5 +326,19 @@ test('all eight banks contain a dry slot followed by the ten ordered factory pre
     near(loopStart(i, 108.24), seconds)
     near(loopStart(i, 108.264), seconds + 1105 / 48000)
     assert.ok(seconds + duration < 108.24)
+  }
+})
+
+test('every shipped loop has a complete, guarded MP3 excerpt and truncated files fall back', () => {
+  for (const key of Object.keys(sources)) {
+    const bytes = Uint8Array.from(readFileSync('src/demo/audio/' + key + '.mp3')).buffer
+    for (let i = -1; i < presets.length; i++) {
+      const clip = loopFrames(bytes, i)
+      assert.ok(clip, key + ' slot ' + i)
+      assert.ok(clip.bytes.byteLength < bytes.byteLength / 8)
+      assert.ok(clip.start >= .12 && clip.start + duration < clip.length / 48000)
+      assert.equal(clip.length % 1152, 0)
+    }
+    for (const end of [0, 3, 100, bytes.byteLength - 1]) assert.equal(loopFrames(bytes.slice(0, end), 0), undefined)
   }
 })

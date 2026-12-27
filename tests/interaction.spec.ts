@@ -3,6 +3,7 @@ import { AxeBuilder } from '@axe-core/playwright'
 import { capture, capturePath, move, settle } from './browser.ts'
 import { release, type Release } from '../src/release.ts'
 import { withRelease } from '../src/publication.ts'
+import { sources } from '../src/demo/catalog.ts'
 
 async function open(page: Page, hash = '', script = true) {
   await page.goto('./' + hash)
@@ -325,14 +326,16 @@ test('English metadata, local assets, accessible controls and functional Feature
   await expect(page.locator('[name=robots]')).toHaveAttribute('content', /noindex/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(/Anamorph.*Stereo imaging plug-in/i)
   await expect(page.locator('video, audio, iframe, #features :is(img, svg, picture), #features canvas:visible')).toHaveCount(0)
-  expect(requests.filter(url => url.endsWith('.mp3'))).toEqual([])
+  const audio = () => requests.filter(url => url.endsWith('.mp3')).map(url => url.split('/').at(-1)!.split('-')[0])
+  await expect.poll(audio).toHaveLength(Object.keys(sources).length)
+  expect(audio().sort()).toEqual(Object.keys(sources).sort())
   expect(requests.every(url => url.startsWith(page.url()) && !url.includes('reference/'))).toBe(true)
   await page.getByRole('link', { name: 'Features' }).click()
   await expect(page.locator('#features-title')).toBeInViewport()
   await page.locator('#expand').click()
   await expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3)
   await settledPanels(page)
-  expect(requests.filter(url => url.endsWith('.mp3'))).toHaveLength(1)
+  expect(audio().sort()).toEqual(Object.keys(sources).sort())
   const tooSmall = await page.evaluate(() => Array.from(document.querySelectorAll('a, button, input, select, summary, [role=slider]'))
     .filter(el => {
       const { width, height } = el.getBoundingClientRect()

@@ -138,7 +138,7 @@
   border: solid currentColor;
   border-width: 0 3px;
 }
-[aria-busy=true] .play { border-style: dashed }
+.play.waiting { border-style: dashed }
 .choice {
   position: relative;
   min-width: 0;

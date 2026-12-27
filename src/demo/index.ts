@@ -4,6 +4,8 @@ import { fit } from './graphics.ts'
 import { Player } from './player.ts'
 import { scopeDisplay } from './scope.ts'
 
+export { preloadAudio } from './audio.ts'
+
 function waveform(canvas: HTMLCanvasElement, width: number, height: number, buffer?: AudioBuffer) {
   const g = fit(canvas, width, height)
   if (!g) return
@@ -34,7 +36,7 @@ export function mount(reduced: MediaQueryList) {
   const preset = features.querySelector<HTMLSelectElement>('.scope-preset')!
   const buttons = [...features.querySelectorAll<HTMLInputElement>('.presets input')]
   if (!('ResizeObserver' in window) || !('IntersectionObserver' in window) || !plot.getContext('2d')) return
-  const supportsAudio = 'AudioContext' in window && 'OfflineAudioContext' in window
+  const supportsAudio = !!(window.AudioContext && window.OfflineAudioContext)
   const [multiband, vectorscope, comparison] = demos
   const bands = editor(multiband, schedule, () => player.updateBands())
   const screen = scopeDisplay(scope)
@@ -72,7 +74,7 @@ export function mount(reduced: MediaQueryList) {
       seek.setAttribute('aria-valuetext', player.position.toFixed(1) + ' seconds')
     }
     refresh = false
-    if (moving || (player.playing && player.buffer)) schedule()
+    if (moving || player.sounding) schedule()
   }
 
   function sync() {
@@ -81,6 +83,7 @@ export function mount(reduced: MediaQueryList) {
       const name = demo.getAttribute('aria-label')!.toLowerCase()
       play.setAttribute('aria-label', (player.playing ? 'Pause ' : 'Play ') + name)
       play.classList.toggle('playing', player.playing)
+      play.classList.toggle('waiting', player.waiting)
       demo.setAttribute('aria-busy', String(player.loading))
       demo.querySelector<HTMLSelectElement>('.source')!.value = player.source
       demo.querySelector('[role=status]')!.textContent = player.error
@@ -88,7 +91,7 @@ export function mount(reduced: MediaQueryList) {
     buttons[player.preset].checked = true
     preset.value = player.bypass ? 'dry' : String(player.preset)
     bypass.setAttribute('aria-pressed', String(player.bypass))
-    if (drawn !== player.buffer) {
+    if (!player.loading && drawn !== player.buffer) {
       drawn = player.buffer
       waveform(wave, waveWidth, waveHeight, drawn)
     }
@@ -153,7 +156,7 @@ export function mount(reduced: MediaQueryList) {
       if (target === wave) {
         waveWidth = w
         waveHeight = h
-        waveform(wave, w, h, player.buffer)
+        waveform(wave, w, h, drawn)
       }
     }
     refresh = true

@@ -910,28 +910,61 @@ test('the Bass trace stays centred across analyser reads but shows genuine prese
   expect(await excursion()).toBeGreaterThan(8)
 })
 
-test('all eight sources decode in stereo with 11 non-silent, aligned loops', async ({ page }) => {
+test('preloaded sources play offline with 11 non-silent, aligned stereo loops each', async ({ page }) => {
   test.setTimeout(90_000)
+  const probe = await listen(page)
+  const requests: string[] = [], finished: string[] = []
+  page.on('request', r => { if (r.url().endsWith('.mp3')) requests.push(r.url()) })
+  page.on('requestfinished', r => { if (r.url().endsWith('.mp3')) finished.push(r.url()) })
   await page.addInitScript(() => {
+    window.AudioContext = new Proxy(AudioContext, {
+      construct(target, args) {
+        Reflect.set(window, 'deviceOpened', true)
+        return Reflect.construct(target, args)
+      },
+    })
+    AudioBufferSourceNode.prototype.start = new Proxy(AudioBufferSourceNode.prototype.start, {
+      apply(fn, node, args) {
+        Reflect.set(window, 'heardLoop', { audio: node.buffer, start: node.loopStart })
+        return Reflect.apply(fn, node, args)
+      },
+    })
     const decode = OfflineAudioContext.prototype.decodeAudioData
     OfflineAudioContext.prototype.decodeAudioData = new Proxy(decode, {
       apply(fn, ctx, args) {
         return Reflect.apply(fn, ctx, args).then((buffer: AudioBuffer) => {
-          Reflect.set(window, 'decodedBank', buffer)
+          if (buffer.duration > 100) Reflect.set(window, 'decodedBank', buffer)
           return buffer
         })
       },
     })
   })
-  await reveal(page, 'compare')
-  const source = page.locator('[data-demo=compare] .source')
+  await page.goto('./#features')
+  await expect.poll(() => finished.length, { timeout: 12_000 }).toBe(Object.keys(sources).length)
+  expect(new Set(finished).size).toBe(Object.keys(sources).length)
+  expect(await page.evaluate(() => Reflect.has(window, 'deviceOpened'))).toBe(false)
+  expect((await probe()).starts).toHaveLength(0)
+  // Even the first disclosure must work without the network. Disable the
+  // HTTP cache as well so a second fetch cannot satisfy the assertion.
+  await page.route('**/*', route => route.abort())
+  await page.context().setOffline(true)
+  await page.locator('#expand').click()
+  const demo = page.locator('[data-demo=compare]')
+  await expect(demo).toHaveAttribute('aria-busy', 'false')
+  const source = demo.locator('.source')
   await expect(source.locator('option')).toHaveText(Object.values(sources))
-  for (const key of Object.keys(sources)) {
+  await demo.locator('.play').click()
+  const sequence = [...Object.keys(sources), 'mix', 'drums']
+  for (const [i, key] of sequence.entries()) {
+    const starts = (await probe()).starts.length
     await source.selectOption(key)
-    await expect(page.locator('[data-demo=compare]')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
-    await expect(page.locator('[data-demo=compare] [role=status]')).toHaveText('')
+    await expect(demo).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+    await expect(demo.locator('[role=status]')).toHaveText('')
     await expect(page.locator('[data-demo=bands] .source')).toHaveValue(key)
-    const result = await page.evaluate(() => {
+    await expect(page.locator('.play.playing')).toHaveCount(3)
+    if (i) expect((await probe()).starts).toHaveLength(starts + 1)
+    await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+    const result = await page.evaluate(preset => {
       const buffer = Reflect.get(window, 'decodedBank') as AudioBuffer
       const left = buffer.getChannelData(0), right = buffer.getChannelData(1)
       const n = Math.round(buffer.sampleRate * 9.6)
@@ -947,8 +980,21 @@ test('all eight sources decode in stereo with 11 non-silent, aligned loops', asy
         }
         slots.push({ energy, delta: delta / energy })
       }
-      return { channels: buffer.numberOfChannels, length: buffer.duration, slots }
-    })
+      // Compare the actual playing loop (possibly decoded from a fragment)
+      // to both channels of the matching preset in the full bank.
+      const { audio, start: from } = Reflect.get(window, 'heardLoop') as { audio: AudioBuffer, start: number }
+      const offset = Math.round(from * audio.sampleRate)
+      let maxError = 0
+      for (let ch = 0; ch < 2; ch++) {
+        const source = audio.getChannelData(ch)
+        const full = buffer.getChannelData(ch)
+        const base = start + (preset + 1) * step
+        for (let j = 0; j < n; j++) maxError = Math.max(maxError, Math.abs(source[offset + j] - full[base + j]))
+      }
+      return { channels: buffer.numberOfChannels, length: buffer.duration, slots, maxError }
+    }, initialPreset)
+    // Firefox may round a decoded sample differently by one 16-bit step.
+    expect(result.maxError, key).toBeLessThan(.000032)
     expect(result.channels).toBe(2)
     expect(result.length).toBeGreaterThanOrEqual(108.239)
     expect(result.length).toBeLessThan(108.3)
@@ -957,18 +1003,142 @@ test('all eight sources decode in stereo with 11 non-silent, aligned loops', asy
     expect(result.slots[1].delta, key).toBeLessThan(.002)
     expect(result.slots[10].delta, key).toBeGreaterThan(.01)
   }
+  await demo.locator('.play').click()
+  expect(requests).toHaveLength(Object.keys(sources).length)
+})
+
+test('selection shares pending downloads, skips the queue and keeps the audio clock running', async ({ page }) => {
+  const probe = await listen(page)
+  const requests: string[] = []
+  let release!: () => void
+  const blocked = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/*.mp3', async route => {
+    const key = route.request().url().split('/').at(-1)!.split('-')[0]
+    requests.push(key)
+    if (key !== 'mix' && key !== 'lead') await blocked
+    await route.continue()
+  })
+  await reveal(page)
+  const demo = page.locator('[data-demo=compare]')
+  await demo.locator('.play').click()
+  await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+  const [first] = (await probe()).starts
+  try {
+    await expect.poll(() => requests.length).toBe(3)
+    expect(requests).toContain('drums')
+    await page.locator('[data-demo=bands] .source').selectOption('drums')
+    await expect(page.locator('[data-demo][aria-busy=true]')).toHaveCount(3)
+    const time = (await probe()).time
+    await expect.poll(async () => (await probe()).time).toBeGreaterThan(time + .2)
+    await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+    await page.locator('[data-demo=scope] .source').selectOption('lead')
+    await expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3)
+    expect(requests.filter(key => key === 'drums')).toHaveLength(1)
+    expect(requests.at(-1)).toBe('lead')
+    const latest = (await probe()).starts.at(-1)!
+    expect(latest.offset - latest.from).toBeCloseTo((latest.when - first.when) % duration, 5)
+  } finally {
+    release()
+  }
+  await expect.poll(() => requests.length).toBe(Object.keys(sources).length)
+  await expect(demo.locator('.source')).toHaveValue('lead')
+  expect((await probe()).starts).toHaveLength(2)
+  await demo.locator('.play').click()
+})
+
+test('data saving keeps the demo on demand and still reuses downloaded audio', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', r => { if (r.url().endsWith('.mp3')) requests.push(r.url()) })
+  await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
+  await page.goto('./#features')
+  await settle(page)
+  expect(requests).toHaveLength(0)
+  await page.locator('details:has([data-demo=compare]) summary').click()
+  const demo = page.locator('[data-demo=compare]')
+  await expect(demo).toHaveAttribute('aria-busy', 'false')
+  for (const key of ['bass', 'mix']) {
+    await demo.locator('.source').selectOption(key)
+    await expect(demo).toHaveAttribute('aria-busy', 'false')
+    await expect(demo.getByRole('status')).toBeEmpty()
+  }
+  expect(requests).toHaveLength(2)
+})
+
+test('Play, Bypass and source changes work before the full bank is decoded', async ({ page }) => {
+  const probe = await listen(page)
+  await page.addInitScript(() => {
+    const full = new Promise<void>(resolve => Reflect.set(window, 'releaseBank', resolve))
+    OfflineAudioContext.prototype.decodeAudioData = new Proxy(OfflineAudioContext.prototype.decodeAudioData, {
+      async apply(fn, ctx, args) {
+        if (args[0].byteLength > 1_000_000) await full
+        return Reflect.apply(fn, ctx, args)
+      },
+    })
+  })
+  await page.goto('./#features')
+  await page.locator('#expand').click()
+  const play = page.locator('[data-demo=bands] .play')
+  await play.click()
+  await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+  await page.locator('.bypass').click()
+  await expect.poll(async () => (await probe()).starts.length).toBe(2)
+  const [wet, dry] = (await probe()).starts
+  expect(wet.length).toBeLessThan(11)
+  expect(dry.from).toBeLessThan(wet.from)
+  expect(dry.offset - dry.from).toBeCloseTo((dry.when - wet.when) % duration, 5)
+  await play.click()
+  const source = page.locator('[data-demo=scope] .source')
+  await source.selectOption('drums')
+  await source.selectOption('bass')
+  await page.locator('[data-demo=compare] .play').click()
+  await expect.poll(async () => (await probe()).starts.length).toBe(3)
+  await expect(page.locator('.play.playing:not(.waiting)')).toHaveCount(3)
+  await expect(page.locator('[data-demo][aria-busy=true]')).toHaveCount(3)
+  await page.evaluate(() => Reflect.get(window, 'releaseBank')())
+  await expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3, { timeout: 15_000 })
+  expect((await probe()).starts).toHaveLength(3)
+  await expect(source).toHaveValue('bass')
+  await play.click()
+})
+
+test('a damaged preload can be retried and playback falls back if fragments are unsupported', async ({ page }) => {
+  const probe = await listen(page)
+  await page.addInitScript(() => {
+    OfflineAudioContext.prototype.decodeAudioData = new Proxy(OfflineAudioContext.prototype.decodeAudioData, {
+      async apply(fn, ctx, args) {
+        if (args[0].byteLength < 1_000_000) throw new Error('A complete file is required')
+        return Reflect.apply(fn, ctx, args)
+      },
+    })
+  })
+  let requests = 0
+  await page.route('**/assets/drums-*.mp3', route => ++requests === 1
+    ? route.fulfill({ contentType: 'audio/mpeg', body: 'truncated' })
+    : route.continue())
+  await reveal(page, 'compare')
+  const demo = page.locator('[data-demo=compare]')
+  await expect.poll(() => requests).toBe(1)
+  await expect(demo.getByRole('status')).toBeEmpty()
+  await demo.locator('.source').selectOption('drums')
+  await expect(demo.getByRole('status')).toHaveText(/retry/)
+  await demo.locator('.play').click()
+  await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+  expect((await probe()).starts[0].length).toBeGreaterThan(108)
+  await expect(demo.getByRole('status')).toBeEmpty()
+  expect(requests).toBe(2)
+  await demo.locator('.play').click()
 })
 
 test('a failed download is retryable and a late response cannot replace a later selection', async ({ page }) => {
   let fail = true
   await page.route('**/assets/mix-*.mp3', route => {
     if (!fail) return route.continue()
-    fail = false
     return route.fulfill({ status: 503, body: '' })
   })
   await reveal(page, 'compare')
   const demo = page.locator('[data-demo=compare]')
   await expect(demo.getByRole('status')).toHaveText(/retry/)
+  fail = false
   await demo.locator('.play').click()
   await expect(demo).toHaveAttribute('aria-busy', 'false')
   await expect(demo.getByRole('status')).toBeEmpty()

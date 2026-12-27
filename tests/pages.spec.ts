@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
-import { presets } from '../src/demo/catalog.ts'
+import { presets, sources } from '../src/demo/catalog.ts'
 import { platforms, release } from '../src/release.ts'
 import { move, settle } from './browser.ts'
 
@@ -40,7 +40,12 @@ async function checkDownloads(page: Page) {
 test('preview identity, local assets, B0 reveal, downloads and navigation', async ({ page, baseURL }, info) => {
   const root = new URL('./', baseURL).href
   const errors: string[] = []
+  const banks: string[] = []
   const resources = new Set<string>()
+  page.on('requestfinished', request => {
+    const bank = request.url().match(/\/assets\/(\w+)-[\w-]+\.mp3$/)
+    if (bank) banks.push(bank[1])
+  })
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
   page.on('requestfailed', request => errors.push(`${request.url()} ${request.failure()?.errorText}`))
@@ -162,6 +167,7 @@ test('preview identity, local assets, B0 reveal, downloads and navigation', asyn
   await page.getByRole('link', { name: 'Features' }).click()
   await expect(page).toHaveURL(root + '#features')
   await expect(page.locator('#features-title')).toBeInViewport()
+  await expect.poll(() => banks.slice().sort(), { timeout: 20_000 }).toEqual(Object.keys(sources).sort())
   expect(errors, `Unexpected errors at ${root}`).toEqual([])
 })
 
