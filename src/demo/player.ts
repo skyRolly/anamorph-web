@@ -5,6 +5,20 @@ import type { BandSettings } from './bands.ts'
 
 export type Stereo = { left: Float32Array<ArrayBuffer>, right: Float32Array<ArrayBuffer>, rate: number }
 
+// On iOS the Ring/Silent switch can silence ambient Web Audio. Request the
+// media category only for an explicit Play, then restore the page's prior type.
+function setSessionType(type: string) {
+  try {
+    const { audioSession } = navigator as Navigator & { audioSession?: { type: string } }
+    if (!audioSession) return
+    const previous = audioSession.type
+    audioSession.type = type
+    return previous
+  } catch {
+    // Some browsers expose the session but don't allow changing it.
+  }
+}
+
 function monitor(ctx: AudioContext) {
   const input = ctx.createGain()
   // Phase rotation alone can push percussion over full scale, and Width
@@ -98,6 +112,7 @@ export class Player {
   private request = 0
   private cue?: { preset: number, loop?: Loop }
   private ctx?: AudioContext
+  private previousSessionType?: string
   private monitor?: ReturnType<typeof monitor>
   private current?: ReturnType<typeof voice>
   private offset = 0
@@ -161,6 +176,7 @@ export class Player {
     if (this.playing) return this.pause()
     this.error = ''
     clearTimeout(this.idle)
+    this.previousSessionType ??= setSessionType('playback')
     try {
       this.ctx ??= new AudioContext()
       this.monitor ??= monitor(this.ctx)
@@ -193,7 +209,15 @@ export class Player {
     this.playing = false
     // Let the stop ramp finish, then relinquish the audio device.
     clearTimeout(this.idle)
-    if (this.ctx) this.idle = window.setTimeout(() => { void this.ctx?.suspend() }, 100)
+    if (this.ctx || this.previousSessionType !== undefined) {
+      this.idle = window.setTimeout(() => {
+        void this.ctx?.suspend()
+        if (this.previousSessionType !== undefined) {
+          setSessionType(this.previousSessionType)
+          this.previousSessionType = undefined
+        }
+      }, 100)
+    }
     this.refresh()
   }
 

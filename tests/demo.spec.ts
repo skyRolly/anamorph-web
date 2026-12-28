@@ -271,6 +271,48 @@ async function listen(page: Page) {
   return () => page.evaluate(() => Reflect.get(window, 'audioProbe') as Monitor)
 }
 
+test.describe('Demo audio session', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test('Play requests media playback before opening the device and Pause releases it', async ({ page }) => {
+    const probe = await listen(page)
+    await page.addInitScript(() => {
+      const session = { type: 'auto' }
+      Object.defineProperty(navigator, 'audioSession', { value: session })
+      window.AudioContext = new Proxy(AudioContext, {
+        construct(target, args) {
+          Reflect.set(window, 'sessionAtOpen', session.type)
+          return Reflect.construct(target, args)
+        },
+      })
+    })
+    await reveal(page)
+    const type = () => page.evaluate(() => Reflect.get(navigator, 'audioSession').type)
+    expect(await type()).toBe('auto')
+    await page.locator('[data-demo=bands] .play').tap()
+    expect(await page.evaluate(() => Reflect.get(window, 'sessionAtOpen'))).toBe('playback')
+    await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.005)
+    await page.locator('[data-demo=scope] .play').tap()
+    await expect.poll(type).toBe('auto')
+    await page.locator('[data-demo=compare] .play').tap()
+    expect(await type()).toBe('playback')
+    await expect.poll(async () => (await probe()).state).toBe('running')
+    await page.locator('[data-demo=compare] .play').tap()
+    await expect.poll(type).toBe('auto')
+  })
+
+  test('a read-only session still allows normal Web Audio playback', async ({ page }) => {
+    const probe = await listen(page)
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'audioSession', { value: Object.freeze({ type: 'auto' }) })
+    })
+    await reveal(page, 'compare')
+    await page.locator('[data-demo=compare] .play').tap()
+    await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.005)
+    await expect(page.locator('.play.playing')).toHaveCount(3)
+  })
+})
+
 test('all ten choices change the real loop in time, including seek, dry A/B, pause and resume', async ({ page }) => {
   const probe = await listen(page)
   await reveal(page, 'compare')
