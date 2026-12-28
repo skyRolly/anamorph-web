@@ -17,6 +17,20 @@ const hint = {
   width: 'Band width', remove: 'Remove this band', add: 'Click to add a band split', empty: '',
 }
 
+type WheelMotion = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode'> & { webkitDirectionInvertedFromDevice?: boolean }
+
+export function wheelDelta(event: WheelMotion, device: Pick<Navigator, 'platform' | 'maxTouchPoints'>) {
+  // DOM axes have the opposite signs to JUCE's. Match wheelDominantDelta,
+  // including its vertical tie-break and per-event isReversed correction.
+  const { deltaX, deltaY, deltaMode } = event
+  const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : -deltaY
+  // Only assume natural scrolling on Macs without the flag. Desktop-mode
+  // iPads also report MacIntel but expose a multi-touch screen.
+  const reversed = event.webkitDirectionInvertedFromDevice ?? (device.platform.startsWith('Mac') && !device.maxTouchPoints)
+  const scale = deltaMode === 1 ? 100 / 3 : deltaMode === 2 ? 100 : 1
+  return (reversed ? -delta : delta) * scale / 512
+}
+
 export function editor(root: HTMLElement, repaint: () => void, updateSound: () => void) {
   const plot = root.querySelector<HTMLElement>('.plot')!
   const canvas = plot.querySelector('canvas')!
@@ -250,10 +264,9 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   // latched to its first control until the pointer moves more than three pixels.
   function onWheel(e: WheelEvent) {
     if (e.ctrlKey || e.metaKey || view.editing >= 0 || (!gesture && !plot.contains(e.target as Node))) return
-    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY
-    if (!delta) return
+    const dy = wheelDelta(e, navigator)
+    if (!dy) return
     e.preventDefault()
-    const dy = delta * (e.deltaMode === 1 ? 100 / 3 : e.deltaMode === 2 ? 100 : 1) / 512
     const p = point(e)
     const drag = gesture
     if (!drag && !wheel) {

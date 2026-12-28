@@ -5,6 +5,7 @@ import test from 'node:test'
 import { Meters, Spectrum } from '../src/demo/analysis.ts'
 import { Bands, formatHz, frequency, parseHz, widthY, xAt } from '../src/demo/bands.ts'
 import { analysisSize, duration, guard, loopStart, presets, sources } from '../src/demo/catalog.ts'
+import { wheelDelta } from '../src/demo/editor.ts'
 import { crossover } from '../src/demo/filters.ts'
 import { loopFrames, windowStart } from '../src/demo/mp3.ts'
 import waveforms from '../src/demo/waveforms.json' with { type: 'json' }
@@ -29,6 +30,30 @@ test('native frequency ruler, width lane and inline entry units', () => {
     [1250, 1250, 1250, 19000, 20, 20, 300, 20, 20000])
   for (const invalid of ['hz', '', '.', '--', '1.2.3', '2MHz', '1e5']) assert.equal(parseHz(invalid), undefined)
   assert.deepEqual([1250, 125.4].map(formatHz), ['1.25k', '125'])
+})
+
+test('wheel direction matches the plug-in on both axes, with vertical winning ties', () => {
+  const mac = { platform: 'MacIntel', maxTouchPoints: 0 }
+  const otherDevices = [
+    { platform: 'Win32', maxTouchPoints: 0 },
+    { platform: 'Linux x86_64', maxTouchPoints: 0 },
+    { platform: 'MacIntel', maxTouchPoints: 5 }, // iPad in desktop mode
+    { platform: 'iPad', maxTouchPoints: 5 },
+    { platform: 'Linux armv8l', maxTouchPoints: 5 },
+  ]
+  for (const [deltaX, deltaY, expected] of [
+    [0, -512, 1], [0, 512, -1], [512, 0, 1], [-512, 0, -1],
+    [512, 128, 1], [-128, -512, 1], [512, 512, -1], [-512, -512, 1],
+  ]) {
+    const plain = { deltaX, deltaY, deltaMode: 0 }
+    const natural = { deltaX: -deltaX, deltaY: -deltaY, deltaMode: 0 }
+    assert.equal(wheelDelta({ ...plain, webkitDirectionInvertedFromDevice: false }, mac), expected)
+    assert.equal(wheelDelta({ ...natural, webkitDirectionInvertedFromDevice: true }, mac), expected)
+    assert.equal(wheelDelta(natural, mac), expected)
+    for (const device of otherDevices) assert.equal(wheelDelta(plain, device), expected)
+  }
+  near(wheelDelta({ deltaX: 0, deltaY: 3, deltaMode: 1 }, mac), 100 / 512)
+  near(wheelDelta({ deltaX: 1, deltaY: 0, deltaMode: 2 }, mac), -100 / 512)
 })
 
 // Measured by replaying this gesture sequence in the 904 x 144 JUCE imager.

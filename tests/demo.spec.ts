@@ -117,8 +117,54 @@ test('the split halo wraps around the pin without a hard edge on hover or drag',
   await page.mouse.up()
 })
 
+// Playwright supplies DOM deltas independently of the host's scroll preference.
+async function wheelInversion(page: Page, inverted?: boolean) {
+  await page.evaluate(value => {
+    Object.defineProperty(WheelEvent.prototype, 'webkitDirectionInvertedFromDevice', { configurable: true, value })
+  }, inverted)
+}
+
+test('Mac wheel direction follows each event for width, splits and held bands', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel' })
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 0 })
+  })
+  await reveal(page, 'bands')
+  const { move } = await position(page)
+  const width = page.locator('.width').first()
+  const splits = page.locator('.split')
+  const hz = async (i: number) => Number(await splits.nth(i).getAttribute('aria-valuenow'))
+
+  await move(100, 30)
+  await wheelInversion(page) // No inversion flag on Chromium or Firefox.
+  await page.mouse.wheel(0, 512)
+  await expect(width).toHaveAttribute('aria-valuenow', '120')
+  await wheelInversion(page, false)
+  await page.mouse.wheel(0, 512)
+  await expect(width).toHaveAttribute('aria-valuenow', '90')
+
+  await move(232, 36)
+  await wheelInversion(page, true)
+  await page.mouse.wheel(-512, 0)
+  await expect.poll(() => hz(0)).toBeGreaterThan(180)
+  await page.mouse.wheel(512, 0)
+  await expect.poll(() => hz(0)).toBe(180)
+
+  await move(325, 10)
+  await page.mouse.down()
+  await page.mouse.wheel(0, 512)
+  await expect.poll(() => hz(1)).toBeGreaterThan(800)
+  expect(await hz(0)).toBeGreaterThan(180)
+  await wheelInversion(page, false)
+  await page.mouse.wheel(0, 512)
+  await expect.poll(() => hz(1)).toBe(800)
+  expect(await hz(0)).toBe(180)
+  await page.mouse.up()
+})
+
 test('hold restores solos, Alt solos exclusively, wheel stays latched, drop and cancel differ', async ({ page }) => {
   await reveal(page, 'bands')
+  await wheelInversion(page, false)
   const { move, click, double } = await position(page)
   const first = page.locator('.control.split').first()
   const solos = page.locator('.solo[aria-pressed=true]')
@@ -726,6 +772,7 @@ async function frequencyInk(page: Page) {
 test('wheel input over a displaced readout stays on its split until the pointer moves', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await reveal(page, 'bands')
+  await wheelInversion(page, false)
   const { move } = await position(page)
   const first = page.locator('.split').first()
   const input = page.locator('.frequency')
