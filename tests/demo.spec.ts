@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { duration, initialPreset, loopStart, presets, sources } from '../src/demo/catalog.ts'
+import { xAt } from '../src/demo/bands.ts'
+import { duration, initialPreset, loopStart, presets, sources, stride } from '../src/demo/catalog.ts'
 import { settle } from './browser.ts'
 
 async function reveal(page: Page, demo: 'bands' | 'scope' | 'compare' | 'all' = 'all') {
@@ -236,12 +237,14 @@ async function listen(page: Page) {
   await page.addInitScript(() => {
     const starts: Start[] = []
     let ramps = 0
-    AudioParam.prototype.setTargetAtTime = new Proxy(AudioParam.prototype.setTargetAtTime, {
-      apply(fn, param, args) {
-        ramps++
-        return Reflect.apply(fn, param, args)
-      },
-    })
+    for (const key of ['setTargetAtTime', 'exponentialRampToValueAtTime'] as const) {
+      Reflect.set(AudioParam.prototype, key, new Proxy(AudioParam.prototype[key], {
+        apply(fn, param, args) {
+          ramps++
+          return Reflect.apply(fn, param, args)
+        },
+      }))
+    }
     let tap: AnalyserNode | undefined
     AudioNode.prototype.connect = new Proxy(AudioNode.prototype.connect, {
       apply(fn, node, args) {
@@ -1429,6 +1432,142 @@ async function offlineOutput(page: Page, frames: number) {
   }, frames)
 }
 
+async function prepareSignal(page: Page, frames: number, tone?: number) {
+  await offlineOutput(page, frames)
+  const length = (presets.length + 1) * stride
+  await page.addInitScript(({ start, length, frames, tone }) => {
+    let bank: AudioBuffer | undefined
+    OfflineAudioContext.prototype.decodeAudioData = async function () {
+      if (bank) return bank
+      bank = this.createBuffer(2, Math.round(length * 48000), 48000)
+      const offset = Math.round(start * 48000)
+      if (tone) {
+        const sine = Float32Array.from({ length: frames }, (_, i) => .25 * Math.sin(2 * Math.PI * tone * i / 48000))
+        for (const ch of [0, 1]) bank.copyToChannel(sine, ch, offset)
+      } else {
+        // Put a full-scale left impulse after the 16 ms voice fade.
+        bank.getChannelData(0)[offset + 2048] = 1
+      }
+      return bank
+    }
+  }, { start: loopStart(initialPreset, length), length, frames, tone })
+}
+
+async function setSplits(page: Page, splits: number[]) {
+  await reveal(page, 'bands')
+  const split = page.locator('.split')
+  for (let i = 2; i >= splits.length; i--) await split.nth(i).press('Delete')
+  for (const [i, hz] of splits.entries()) {
+    await split.nth(i).press('Enter')
+    await page.locator('.frequency').fill(hz + ' Hz')
+    await page.locator('.frequency').press('Enter')
+    await expect(split.nth(i)).toHaveAttribute('aria-valuenow', String(hz))
+  }
+}
+
+// Replay the plug-in's Test 29 through the actual split handle and output graph.
+// Suspend at 60 Hz for deterministic timing. Engines without offline suspend
+// deliver the same gesture in a burst before the first render quantum.
+async function sweep(page: Page, tone: number, from: number, to: number, steps: number, solo: boolean) {
+  await prepareSignal(page, 72000, tone)
+  await setSplits(page, [from])
+  if (solo) await page.locator('.solo').first().press('Enter')
+  await page.locator('[data-demo=bands] .play').click()
+  const { move } = await position(page)
+  await move(xAt(from, 904), 36)
+  await page.mouse.down()
+  const render = await page.evaluateHandle(count => {
+    const ctx = Reflect.get(window, 'renderTest') as OfflineAudioContext
+    const stops = typeof ctx.suspend === 'function'
+      ? Array.from({ length: count }, (_, i) => ctx.suspend((i + 1) / 60)) : []
+    return { ctx, stops, result: stops.length ? ctx.startRendering() : undefined }
+  }, steps)
+  for (let i = 0; i < steps; i++) {
+    await render.evaluate(({ stops }, index) => stops[index], i)
+    await move(xAt(from * (to / from) ** ((i + 1) / steps), 904), 36)
+    await render.evaluate(({ ctx, result }) => result && OfflineAudioContext.prototype.resume.call(ctx))
+  }
+  await page.mouse.up()
+  expect(Number(await page.locator('.split').getAttribute('aria-valuenow')) / to).toBeCloseTo(1, 1)
+  const { windows, sidePeak } = await render.evaluate(async ({ result, ctx }) => {
+    const audio = await (result ?? ctx.startRendering())
+    const out = audio.getChannelData(0)
+    const right = audio.getChannelData(1)
+    let sidePeak = 0
+    for (let i = 0; i < out.length; i++) sidePeak = Math.max(sidePeak, Math.abs(out[i] - right[i]))
+    const windows = []
+    // Skip the initial 16 ms voice fade. Overlapping 100 ms windows include
+    // the first audible movement, the tone crossing and the settling tail.
+    for (let start = 960; start + 4800 <= out.length; start += 2400) {
+      const crossings = []
+      let energy = 0, delta = 0
+      for (let i = start; i < start + 4800; i++) {
+        const a = out[i - 1], b = out[i]
+        energy += b * b
+        delta = Math.max(delta, Math.abs(b - a))
+        if (a <= 0 && b > 0) crossings.push(i - 1 - a / (b - a))
+      }
+      const hz = (crossings.length - 1) * 48000 / (crossings.at(-1)! - crossings[0])
+      windows.push({ time: start / 48000, hz, delta, level: Math.sqrt(2 * energy / 4800) / .125 })
+    }
+    return { windows, sidePeak }
+  })
+  await render.dispose()
+  // A moving Solo filter must keep a mono input centred on both channels.
+  expect(sidePeak).toBeLessThan(1e-6)
+  return windows
+}
+
+test('pushing and reversing all splits retains the playing loop while a discrete jump crossfades', async ({ page }) => {
+  const read = await listen(page)
+  await reveal(page, 'bands')
+  await page.locator('[data-demo=bands] .play').click()
+  await expect.poll(async () => (await read()).peak).toBeGreaterThan(.005)
+  const { move } = await position(page)
+  const splits = page.locator('.split')
+  const before = await read()
+  const start = xAt(180, 904)
+  await move(start, 36)
+  await page.mouse.down()
+  for (let i = 1; i <= 16; i++) await move(start + 32 * i, 36)
+  expect(Number(await splits.last().getAttribute('aria-valuenow'))).toBeGreaterThan(10000)
+  for (let i = 15; i >= 0; i--) await move(start + 32 * i, 36)
+  await page.mouse.up()
+  await expect(splits.last()).toHaveAttribute('aria-valuenow', '3000')
+  const after = await read()
+  expect(after.starts).toEqual(before.starts)
+  expect(after.ramps).toBeGreaterThan(before.ramps)
+  expect(after.time).toBeGreaterThan(before.time)
+  await splits.first().press('End')
+  expect((await read()).starts).toHaveLength(before.starts.length + 1)
+})
+
+test('a fast six-octave split drag bounds pitch shift through a 150 Hz tone', async ({ page }) => {
+  const windows = await sweep(page, 150, 6400, 100, 15, false)
+  for (const { hz, delta, level } of windows) {
+    expect(Math.abs(1200 * Math.log2(hz / 150))).toBeLessThan(18)
+    expect(delta).toBeLessThan(.02)
+    expect(level).toBeGreaterThan(.95)
+  }
+})
+
+test('Solo tracks the same moving cutoff and settles on the selected band', async ({ page }) => {
+  const windows = await sweep(page, 150, 6400, 100, 15, true)
+  // The monitor filters the already reconstructed signal, so both LR4
+  // stages contribute phase motion at the same crossing.
+  for (const { hz, delta } of windows) {
+    expect(Math.abs(1200 * Math.log2(hz / 150))).toBeLessThan(2 * 18)
+    expect(delta).toBeLessThan(.02)
+  }
+  expect(windows.at(-1)!.level).toBeCloseTo(1 / (1 + 1.5 ** 4), 2)
+})
+
+test('an ordinary split drag brings the solo edge to the target with the gesture', async ({ page }) => {
+  const windows = await sweep(page, 4000, 150, 12000, 57, true)
+  expect(windows[0].level).toBeLessThan(.1)
+  for (const { time, level } of windows) if (time >= 1.05) expect(level).toBeGreaterThan(.9)
+})
+
 test('Percussion through Drum Spread has output headroom even at 200% Width', async ({ page }) => {
   await offlineOutput(page, Math.round(duration * 48000))
   await reveal(page)
@@ -1452,28 +1591,8 @@ test('Percussion through Drum Spread has output headroom even at 200% Width', as
 
 // A full-scale left impulse in the selected preset should reach the device
 // at .5 after the fixed speaker trim when the crossover gain is unity.
-async function prepareImpulse(page: Page) {
-  await offlineOutput(page, 16384)
-  await page.addInitScript(start => {
-    OfflineAudioContext.prototype.decodeAudioData = async function () {
-      const buffer = this.createBuffer(2, 5195520, 48000)
-      // Wait 2048 samples for the 16 ms fade-in to finish.
-      buffer.getChannelData(0)[Math.round(start * 48000) + 2048] = 1
-      return buffer
-    }
-  }, loopStart(initialPreset, 108.24))
-}
-
 async function impulse(page: Page, splits: number[], mask: number) {
-  await reveal(page, 'bands')
-  const split = page.locator('.split')
-  for (let i = 2; i >= splits.length; i--) await split.nth(i).press('Delete')
-  for (const [i, hz] of splits.entries()) {
-    await split.nth(i).press('Enter')
-    await page.locator('.frequency').fill(hz + ' Hz')
-    await page.locator('.frequency').press('Enter')
-    await expect(split.nth(i)).toHaveAttribute('aria-valuenow', String(hz))
-  }
+  await setSplits(page, splits)
   for (const band of await page.locator('.width').all()) await band.press('0')
   for (let i = 0; i <= splits.length; i++) if (mask & (1 << i)) await page.locator('.solo').nth(i).press('Enter')
   await page.locator('[data-demo=bands] .play').click()
@@ -1497,7 +1616,7 @@ async function impulse(page: Page, splits: number[], mask: number) {
 
 for (const splits of [[790, 1080], [790, 1080, 6300]]) {
   test('unity gain with all ' + (splits.length + 1) + ' bands soloed matches the unsoloed crossovers', async ({ page }) => {
-    await prepareImpulse(page)
+    await prepareSignal(page, 16384)
     const plain = await impulse(page, splits, 0)
     await page.goto('about:blank')
     const all = await impulse(page, splits, (2 << splits.length) - 1)
@@ -1510,7 +1629,7 @@ for (const splits of [[790, 1080], [790, 1080, 6300]]) {
 }
 
 test('a single 19 kHz split reaches its actual LR4 half-amplitude point at 48 kHz', async ({ page }) => {
-  await prepareImpulse(page)
+  await prepareSignal(page, 16384)
   const { gains } = await impulse(page, [19000], 1)
   expect(gains[0]).toBeCloseTo(.5, 3)
 })
