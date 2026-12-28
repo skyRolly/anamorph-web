@@ -56,10 +56,21 @@ test('wheel direction matches the plug-in on both axes, with vertical winning ti
   near(wheelDelta({ deltaX: 1, deltaY: 0, deltaMode: 2, shiftKey: false }, mac), -100 / 512)
 })
 
+function wheelView(width: number, height: number, devicePixelRatio = 1, displayScale = 1) {
+  return {
+    innerWidth: Math.trunc(width), innerHeight: Math.trunc(height), devicePixelRatio,
+    visualViewport: { width, height, scale: 1 },
+    matchMedia(query: string) {
+      const value = Number(query.match(/([\d.]+)dppx/)?.[1])
+      return { matches: query.includes('min-resolution') ? displayScale >= value : displayScale === value }
+    },
+  }
+}
+
 test('Shift+wheel preserves WPE axes and restores transposed WebKitGTK notches', () => {
   const linux = { platform: 'Linux x86_64', maxTouchPoints: 0 }
   // Same physical notches in WPE (Wayland) and WebKitGTK (X11) at 1024 × 730.
-  const view = { innerWidth: 1024, innerHeight: 730 }
+  const view = wheelView(1024, 730)
   const base = { view, deltaMode: 0, shiftKey: true, webkitDirectionInvertedFromDevice: false }
   const up = { ...base, deltaX: 0, deltaY: -81, wheelDeltaX: 0, wheelDeltaY: 120 }
   const left = { ...base, deltaX: -101, deltaY: 0, wheelDeltaX: 120, wheelDeltaY: 0 }
@@ -74,12 +85,32 @@ test('Shift+wheel preserves WPE axes and restores transposed WebKitGTK notches',
   assert.equal(wheelDelta(gtkUp, { platform: 'MacIntel', maxTouchPoints: 0 }), -81 / 512)
   assert.equal(wheelDelta(gtkUp, { platform: 'Win32', maxTouchPoints: 0 }), -81 / 512)
   // In portrait the same horizontal 81 px notch is an ordinary WPE left scroll.
-  assert.equal(wheelDelta({ ...gtkUp, view: { innerWidth: 730, innerHeight: 1024 } }, linux), -81 / 512)
+  assert.equal(wheelDelta({ ...gtkUp, view: wheelView(730, 1024) }, linux), -81 / 512)
   // The shared direction flag alone cannot identify a swap.
   assert.equal(wheelDelta({ ...base, deltaX: 0, deltaY: -81 }, linux), 81 / 512)
   assert.equal(wheelDelta({ ...gtkUp, view: null }, linux), -81 / 512)
-  assert.equal(wheelDelta({ ...gtkUp, view: { ...view, innerWidth: 730 } }, linux), -81 / 512)
+  assert.equal(wheelDelta({ ...gtkUp, view: wheelView(730, 730) }, linux), -81 / 512)
+  assert.equal(wheelDelta({ ...gtkUp, view: wheelView(1024, 730, 1.5, 1.5) }, linux), -81 / 512)
+  const pinched = { ...view, visualViewport: { ...view.visualViewport, scale: 2 } }
+  assert.equal(wheelDelta({ ...gtkUp, view: pinched }, linux), -81 / 512)
   assert.equal(wheelDelta({ ...up, deltaY: -2.5 }, linux), 2.5 / 512)
+})
+
+test('the first Shift+wheel notch after page zoom uses the host view, independent of display scale', () => {
+  const linux = { platform: 'Linux x86_64', maxTouchPoints: 0 }
+  // WebKitGTK on X11 and WPE on Wayland keep the same deltas at every zoom.
+  for (const [width, height, vertical, horizontal, scale] of [[1024, 730, 81, 101, 1], [640, 460, 59, 74, 2]]) {
+    for (const zoom of [1.25, 1.4, 0.8, 1.5, 2, 1]) {
+      const view = wheelView(width / zoom, height / zoom, scale * zoom, scale)
+      const base = { view, deltaMode: 0, shiftKey: true, webkitDirectionInvertedFromDevice: false }
+      const x = { ...base, deltaY: 0, wheelDeltaX: 120, wheelDeltaY: 0 }
+      const y = { ...base, deltaX: 0, wheelDeltaX: 0, wheelDeltaY: 120 }
+      assert.equal(wheelDelta({ ...x, deltaX: -vertical }, linux), vertical / 512)
+      assert.equal(wheelDelta({ ...y, deltaY: -horizontal }, linux), -horizontal / 512)
+      assert.equal(wheelDelta({ ...y, deltaY: -vertical }, linux), vertical / 512)
+      assert.equal(wheelDelta({ ...x, deltaX: -horizontal }, linux), -horizontal / 512)
+    }
+  }
 })
 
 // Measured by replaying this gesture sequence in the 904 x 144 JUCE imager.

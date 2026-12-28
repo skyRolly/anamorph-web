@@ -17,11 +17,27 @@ const hint = {
   width: 'Band width', remove: 'Remove this band', add: 'Click to add a band split', empty: '',
 }
 
+interface WheelView {
+  devicePixelRatio: number
+  visualViewport: Pick<VisualViewport, 'width' | 'height' | 'scale'> | null
+  matchMedia(query: string): Pick<MediaQueryList, 'matches'>
+}
+
 type WheelMotion = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'shiftKey'> & {
   webkitDirectionInvertedFromDevice?: boolean
   wheelDeltaX?: number
   wheelDeltaY?: number
-  view?: Pick<Window, 'innerWidth' | 'innerHeight'> | null
+  view?: WheelView | null
+}
+
+function webKitPageZoom(view: WheelView) {
+  // WebKitGTK includes page zoom in devicePixelRatio, but CSS resolution
+  // reports GTK's integer display scale. Leave unknown scales uncorrected.
+  let scale = 1
+  do {
+    if (view.matchMedia(`(resolution: ${scale}dppx)`).matches) return view.devicePixelRatio / scale
+    scale++
+  } while (view.matchMedia(`(min-resolution: ${scale}dppx)`).matches)
 }
 
 function hasTransposedNotches(e: WheelMotion) {
@@ -32,10 +48,14 @@ function hasTransposedNotches(e: WheelMotion) {
   if (!units || units % 120 !== 0) return false
   const pixelsPerNotch = (e.deltaX || e.deltaY) / (-units / 120)
 
-  // GTK swaps Scrollbar::pixelsPerLineStep along with the axes. WPE keeps
-  // both intact. Require an unambiguous match to the other axis.
-  const stepX = Math.trunc(e.view.innerWidth ** (2 / 3))
-  const stepY = Math.trunc(e.view.innerHeight ** (2 / 3))
+  // Keep fractional CSS pixels until we recover the integer host view used
+  // by Scrollbar::pixelsPerLineStep. Only GTK swaps the steps on Shift.
+  const viewport = e.view.visualViewport
+  if (!viewport || viewport.scale !== 1) return false
+  const zoom = webKitPageZoom(e.view)
+  if (!zoom) return false
+  const stepX = Math.trunc(Math.round(viewport.width * zoom) ** (2 / 3))
+  const stepY = Math.trunc(Math.round(viewport.height * zoom) ** (2 / 3))
   return stepX !== stepY && pixelsPerNotch === (e.deltaX ? stepY : stepX)
 }
 
