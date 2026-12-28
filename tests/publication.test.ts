@@ -42,7 +42,7 @@ test('each preview installer links to its own platform formats with an OS mark a
   assert.equal(html.match(/<svg class="download-arrow"/g)?.length, 3)
   assert.match(html, /href="#download"/)
   assert.match(html, /href="#features"/)
-  assert.match(html, /Target formats/)
+  assert.match(html, /<h3 id="formats-title">Formats<\/h3>/)
   assert.match(html, /id="formats-Linux" tabindex="-1"><dt>Linux<\/dt><dd>VST3 \/ Standalone<\/dd>/)
   assert.match(html, /noindex/)
 })

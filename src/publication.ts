@@ -92,6 +92,6 @@ export function withRelease(html: string, data: Release) {
     .replace('<!-- version -->', () => version)
     .replace('<!-- links -->', () => links)
     .replace('<!-- captures -->', () => productViews(data.captures))
-    .replace('<!-- formats-title -->', data.formatsConfirmed ? 'Formats' : 'Target formats')
+    .replace('<!-- formats-title -->', 'Formats')
     .replace('<!-- formats -->', () => formats)
 }
