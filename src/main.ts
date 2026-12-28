@@ -202,10 +202,21 @@ for (const link of document.querySelectorAll('.jump')) {
 
 disclosures(still)
 const demoRows = document.querySelectorAll<HTMLDetailsElement>('details:has([data-demo])')
+const demos = () => import('./demo/index.ts')
+
+// Warm the module and audio after the initial page has loaded. Keep the
+// controls unmounted until a disclosure opens and respect explicit data saving.
+window.addEventListener('load', () => {
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
+  if (!demoRows.length || connection?.saveData || !window.AudioContext || !window.OfflineAudioContext ||
+    !window.ResizeObserver || !window.IntersectionObserver) return
+  demos().then(module => module.preloadAudio()).catch(() => {})
+}, { once: true })
+
 function loadDemos() {
   if (![...demoRows].some(row => row.open)) return
   for (const row of demoRows) row.removeEventListener('toggle', loadDemos)
-  import('./demo/index.ts').then(module => module.mount(still)).catch(error => {
+  demos().then(module => module.mount(still)).catch(error => {
     console.warn('The audio demonstrations could not be loaded.', error)
   })
 }

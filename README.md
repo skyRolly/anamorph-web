@@ -45,7 +45,15 @@ npm run review
 
 Long presses, double-clicks and drags on page text and controls do not start a text selection. This also prevents selecting a passage of product copy to translate it. Links and images keep their native menus but cannot be dragged away. Tab and Shift+Tab move between controls. The split frequency field supports normal text selection, copying, pasting and editing.
 
-Opening rows 02–04 loads the demo code and one stereo MP3. The initial page and Algorithms row request no audio. Play starts on a user gesture. All three Play/Pause buttons control the same player, source and loop position. Closing the controlling row or leaving the page pauses playback. A failed audio request can be retried with Play.
+After the page load event, the browser fetches the demo code and eight stereo MP3s (19.9 MB total on a cold visit). Two low-priority downloads run at a time, starting with Full Mix and Drums. Choosing a source shares any pending request or starts it immediately. Browsers that report a data-saving preference fetch only the selected sources.
+
+The current page keeps the compressed files in memory. After preloading, opening the demos, playing and switching sources work even if the connection drops. A selection made before its download finishes can still wait. The browser manages reuse across reloads. A failed background request is retried on selection. If a selected file fails, Play retries it.
+
+Rows 02–04 share a player, source and loop position. Opening any of these three rows starts decoding. Only a user gesture starts playback. Closing the controlling row or leaving the page pauses playback.
+
+Pausing freezes the processed output in the spectrum and vectorscope. For source changes, the player prepares one 8,192-sample stereo window per downloaded source at the current preset and position (512 KiB for all eight). Rows 02 and 03 draw the same samples on the next frame when ready. If a window is missing, the selected source takes priority and the previous display stays visible until real samples arrive. These windows use the cached MP3s and require no extra downloads.
+
+Row 04 draws the selected source’s dry waveform immediately, including when the source changes in row 02 or 03. The demo module includes [peak data](src/demo/waveforms.json) for all eight sources. Drawing and resizing use those peaks independently of downloads and decoding. Preset changes and Bypass keep the same waveform and playhead.
 
 Changing presets in row 03 or 04 recalls the factory Multiband settings in row 02 and keeps the loop position. Returning from Bypass to the same preset in row 03 preserves edits. Clicking a preset in row 04 always recalls it, even when it is already selected. All ten presets enable four bands at 180, 800 and 3000 Hz with Solo cleared. Wide Master sets the widths to 90%, 100%, 100% and 125%. The other nine use 100% in every band. These values follow the plug-in’s [parameter defaults](https://github.com/skyRolly/Anamorph/blob/84199ea6c66459395cb51a5bf4ad4019e4445fc3/src/PluginParameters.cpp#L280-L296) and [factory overrides](https://github.com/skyRolly/Anamorph/blob/84199ea6c66459395cb51a5bf4ad4019e4445fc3/src/PresetManager.cpp#L29-L51).
 
@@ -76,12 +84,15 @@ The [spectrum](src/demo/analysis.ts) uses an 8192-sample Hann window. The [vecto
 
 ### Replacing the audition material
 
-The eight source banks in [src/demo/audio](src/demo/audio/) are original synthesized loops for this demo. The Full Mix combines the other seven parts. The preset versions are offline renders from Anamorph’s own factory presets. Only the selected bank is decoded. Each bank contains the dry source and all ten preset renders, which allows immediate, time-aligned switching without a network request.
+The eight source banks in [src/demo/audio](src/demo/audio/) are original synthesized loops for this demo. The Full Mix combines the other seven parts. Each bank contains the dry source and all ten preset renders from Anamorph. Only the selected bank needs a full decode (about 42 MB). The player serializes full decodes and discards superseded selections.
+
+The player queues the [selected loop](src/demo/mp3.ts) from the cached MP3 before decoding the full bank, even when paused. This lets Play start the loop while the rest of the bank decodes. Both paths use the same audio clock and 16 ms crossfade. If the user seeks while a source is pending, the previous loop jumps to the requested position with its own processing intact. The new source joins at the position the clock has reached. If a decoder rejects a fragment or the encoding changes, the player falls back to the complete cached file. The browser tests take the page offline before opening a demo and compare both channels of the playing loop with the full decode.
 
 1. Use a 48 kHz stereo source, four bars at 100 BPM (460,800 samples per channel). Render two cycles with the native processor, loading each preset by ID in [catalog order](src/demo/catalog.ts). Keep the second cycle after warm-up and blend the final 55 ms toward the corresponding tail of the first cycle.
 2. Match integrated BS.1770 loudness within each source, targeting −16.5 LUFS. Apply a common trim to all eleven versions if the sample peak would exceed 0.72. Verify peaks and loudness again after encoding.
 3. Wrap 5,760 samples from the opposite end around each side of every loop. Concatenate dry, Default and the remaining nine presets into a single 108.24 s stereo file. Encode once using LAME VBR quality 2 with gapless metadata. Keep each source filename and the order in `catalog.ts`. The player accounts for decoders that retain MP3 encoder delay.
-4. Run the browser tests and audition the transitions, especially the loop seam, Bypass and the mono source. Keep intermediate WAVs, raw processor output and the native harness outside the published files.
+4. With FFmpeg installed, run `node scripts/waveforms.ts` and commit the regenerated `src/demo/waveforms.json` alongside any replaced MP3s. Ordinary builds use the checked-in data and require no FFmpeg installation.
+5. Run the browser tests and audition the transitions, especially the loop seam, Bypass and the mono source. Keep intermediate WAVs, raw processor output and the native harness outside the published files.
 
 ## Configure the release
 
