@@ -5,6 +5,7 @@ import test from 'node:test'
 import { Meters, Spectrum } from '../src/demo/analysis.ts'
 import { Bands, formatHz, frequency, parseHz, widthY, xAt } from '../src/demo/bands.ts'
 import { analysisSize, duration, guard, loopStart, presets, sources } from '../src/demo/catalog.ts'
+import { crossover } from '../src/demo/filters.ts'
 import { loopFrames, windowStart } from '../src/demo/mp3.ts'
 import waveforms from '../src/demo/waveforms.json' with { type: 'json' }
 
@@ -272,6 +273,49 @@ test('effective audio changes include temporary solo and restoration, but ignore
   assert.ok(b.matches(disabled))
   b.enabled = true
   assert.ok(!b.matches(disabled))
+})
+
+test('all crossover poles share a speed-limited path in both sweep directions', () => {
+  // Capture the actual automation schedule, including the eased ends of a sweep.
+  type Path = [hz: number, time: number][]
+  const paths: Path[] = []
+  const node = () => ({ connect() {}, gain: { cancelScheduledValues() {} } })
+  const ctx = {
+    currentTime: 0, sampleRate: 48000,
+    createGain: node, createChannelSplitter: node, createChannelMerger: node,
+    createBiquadFilter() {
+      const path: Path = []
+      paths.push(path)
+      const record = (hz: number, time: number) => path.push([hz, time])
+      const frequency = {
+        cancelScheduledValues() { path.length = 0 },
+        setValueAtTime: record, exponentialRampToValueAtTime: record,
+      }
+      return { connect() {}, Q: {}, frequency }
+    },
+  } as unknown as BaseAudioContext
+  const settings = (hz: number) => ({ enabled: true, solo: 0, splits: [hz], widths: [1, 1] })
+  const bank = crossover(ctx, ctx.createGain(), settings(900))
+  for (const [from, to] of [
+    [900, 350], [350, 900], [400, 240], [240, 400],
+    [4000, 1450], // Entirely on the one-pole curve.
+    [100, 100.07002], // Just outside the terminal tolerance.
+  ]) {
+    bank.update(settings(from), true)
+    assert.ok(bank.canGlide([to]))
+    bank.update(settings(to))
+    const path = paths[0]
+    assert.ok(paths.length > 1 && path.length > 1)
+    for (const other of paths.slice(1)) assert.deepEqual(other, path)
+    assert.deepEqual(path[0], [from, 0])
+    assert.equal(path.at(-1)![0], to)
+    for (let i = 1; i < path.length; i++) {
+      const [a, start] = path[i - 1], [b, end] = path[i]
+      const speed = Math.abs(Math.log2(b / a)) / (end - start)
+      const cap = 4 * Math.max(1, Math.min(a, b) / 300)
+      assert.ok(end > start && speed <= cap + 1e-8, `${a} → ${b} Hz at ${speed} oct/s exceeds ${cap}`)
+    }
+  }
 })
 
 test('distinct remove targets follow their bands at both typed limits and after a resize', () => {

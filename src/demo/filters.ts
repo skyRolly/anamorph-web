@@ -24,24 +24,29 @@ function glide(poles: AudioParam[], target: number, now: number) {
   }
   if (hz === target) return
 
-  function rampTo(frequency: number, time: number) {
-    for (const pole of poles) pole.exponentialRampToValueAtTime(frequency, time)
+  function rampTo(next: number, time = now) {
+    // An exponential ramp has a constant octave speed. The lower endpoint
+    // sets the tightest limit, even on segments sampled from the one-pole.
+    const limit = rate * Math.max(1, Math.min(hz, next) / knee)
+    now = Math.max(time, now + Math.abs(Math.log(next / hz)) / limit)
+    for (const pole of poles) pole.exponentialRampToValueAtTime(next, now)
+    hz = next
   }
 
   // In WebKit setTargetAtTime can advance differently on each channel of
   // a stereo biquad. Use absolute ramp endpoints even for the one-pole
   // sections. Space them farther apart as the curve flattens.
   function easeTo(end: number) {
+    const start = now
+    const gap = hz - target
     const remaining = Math.max(tolerance, Math.abs(end - target))
-    const duration = ease * Math.log(Math.abs(hz - target) / remaining)
+    const duration = ease * Math.log(Math.abs(gap) / remaining)
     let step = ease / 8
     for (let t = step; t < duration; t += step) {
-      rampTo(target + (hz - target) * Math.exp(-t / ease), now + t)
+      rampTo(target + gap * Math.exp(-t / ease), start + t)
       step *= 1.5
     }
-    now += duration
-    hz = end
-    rampTo(hz, now)
+    rampTo(end, start + duration)
   }
 
   // The cap applies where |target - f| / ease > rate * f * max(1, f/knee).
@@ -58,9 +63,8 @@ function glide(poles: AudioParam[], target: number, now: number) {
     const top = knee * (1 + root) / (2 * k)
     if (direction < 0 && hz > top) easeTo(top)
 
-    // At the cap, log(f) is linear below the knee, 1/f above. Use exact
-    // travel times. Start the upper curve with short ramps so rapid
-    // retargeting doesn't repeatedly take the steepest part of a long ramp.
+    // Below the knee the cap is constant. Above it, start with short
+    // ramps to stay close to the changing cap during rapid retargeting.
     let ratio = 2 ** (1 / 32)
     while (direction * (end - hz) > 0) {
       const low = hz < knee || (hz === knee && direction < 0)
@@ -68,11 +72,8 @@ function glide(poles: AudioParam[], target: number, now: number) {
       if (low) next = Math.min(knee, end)
       else if (direction > 0) next = Math.min(end, hz * ratio)
       else next = Math.max(end, knee, hz / ratio)
-      const distance = low ? Math.abs(Math.log(next / hz)) : knee * Math.abs(1 / hz - 1 / next)
-      now += distance / rate
-      rampTo(next, now)
+      rampTo(next)
       if (!low) ratio = Math.min(quarterOctave, ratio * ratio)
-      hz = next
     }
   }
 
