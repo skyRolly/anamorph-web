@@ -185,7 +185,7 @@ test('the project subpath delivers real fallback art and native product details 
     await expect(page.locator('.algorithms dt')).toHaveText(['Haas', 'Velvet Noise', 'Chorus', 'Dimensional'])
     await expect(page.locator('.measure > details[open]')).toHaveCount(4)
     await expect(page.locator('.demo:visible, canvas:visible')).toHaveCount(0)
-    await expect(page.locator('.summary').nth(1)).toHaveText('Up to 4 bands.')
+    await expect(page.locator('.summary').nth(1)).toHaveText('Independent width control across the spectrum.')
     await expect(page.locator('.detail').nth(3)).toContainText('Start with one of ten factory presets')
   } finally {
     await page.close()
