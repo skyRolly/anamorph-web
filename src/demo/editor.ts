@@ -17,16 +17,23 @@ const hint = {
   width: 'Band width', remove: 'Remove this band', add: 'Click to add a band split', empty: '',
 }
 
-type WheelMotion = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode'> & { webkitDirectionInvertedFromDevice?: boolean }
+type WheelMotion = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'shiftKey'> & {
+  webkitDirectionInvertedFromDevice?: boolean
+}
 
 export function wheelDelta(event: WheelMotion, device: Pick<Navigator, 'platform' | 'maxTouchPoints'>) {
+  let { deltaX: x, deltaY: y } = event
+  const { deltaMode, webkitDirectionInvertedFromDevice: inverted } = event
+  // WebKitGTK transposes both axes for Shift+wheel before dispatch. JUCE's
+  // X11 backend keeps the original axes, as do Chromium and Firefox.
+  if (event.shiftKey && inverted === false && device.platform.startsWith('Linux')) [x, y] = [y, x]
+
   // DOM axes have the opposite signs to JUCE's. Match wheelDominantDelta,
   // including its vertical tie-break and per-event isReversed correction.
-  const { deltaX, deltaY, deltaMode } = event
-  const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : -deltaY
+  const delta = Math.abs(x) > Math.abs(y) ? x : -y
   // Only assume natural scrolling on Macs without the flag. Desktop-mode
   // iPads also report MacIntel but expose a multi-touch screen.
-  const reversed = event.webkitDirectionInvertedFromDevice ?? (device.platform.startsWith('Mac') && !device.maxTouchPoints)
+  const reversed = inverted ?? (device.platform.startsWith('Mac') && !device.maxTouchPoints)
   const scale = deltaMode === 1 ? 100 / 3 : deltaMode === 2 ? 100 : 1
   return (reversed ? -delta : delta) * scale / 512
 }

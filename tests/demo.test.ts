@@ -45,15 +45,28 @@ test('wheel direction matches the plug-in on both axes, with vertical winning ti
     [0, -512, 1], [0, 512, -1], [512, 0, 1], [-512, 0, -1],
     [512, 128, 1], [-128, -512, 1], [512, 512, -1], [-512, -512, 1],
   ]) {
-    const plain = { deltaX, deltaY, deltaMode: 0 }
-    const natural = { deltaX: -deltaX, deltaY: -deltaY, deltaMode: 0 }
+    const plain = { deltaX, deltaY, deltaMode: 0, shiftKey: false }
+    const natural = { deltaX: -deltaX, deltaY: -deltaY, deltaMode: 0, shiftKey: false }
     assert.equal(wheelDelta({ ...plain, webkitDirectionInvertedFromDevice: false }, mac), expected)
     assert.equal(wheelDelta({ ...natural, webkitDirectionInvertedFromDevice: true }, mac), expected)
     assert.equal(wheelDelta(natural, mac), expected)
     for (const device of otherDevices) assert.equal(wheelDelta(plain, device), expected)
   }
-  near(wheelDelta({ deltaX: 0, deltaY: 3, deltaMode: 1 }, mac), 100 / 512)
-  near(wheelDelta({ deltaX: 1, deltaY: 0, deltaMode: 2 }, mac), -100 / 512)
+  near(wheelDelta({ deltaX: 0, deltaY: 3, deltaMode: 1, shiftKey: false }, mac), 100 / 512)
+  near(wheelDelta({ deltaX: 1, deltaY: 0, deltaMode: 2, shiftKey: false }, mac), -100 / 512)
+})
+
+test('Shift reverses the browser axis swap only for WebKitGTK wheel events', () => {
+  const linux = { platform: 'Linux x86_64', maxTouchPoints: 0 }
+  // X11 buttons 4 and 6 with Shift in a 1024 × 730 WebKitGTK viewport.
+  const up = { deltaX: -81, deltaY: 0, deltaMode: 0, shiftKey: true, webkitDirectionInvertedFromDevice: false }
+  const left = { ...up, deltaX: 0, deltaY: -101 }
+  assert.equal(wheelDelta(up, linux), 81 / 512)
+  assert.equal(wheelDelta(left, linux), -101 / 512)
+  assert.equal(wheelDelta({ ...up, shiftKey: false }, linux), -81 / 512)
+  assert.equal(wheelDelta({ ...up, webkitDirectionInvertedFromDevice: undefined }, linux), -81 / 512)
+  assert.equal(wheelDelta(up, { platform: 'MacIntel', maxTouchPoints: 0 }), -81 / 512)
+  assert.equal(wheelDelta(up, { platform: 'Win32', maxTouchPoints: 0 }), -81 / 512)
 })
 
 // Measured by replaying this gesture sequence in the 904 x 144 JUCE imager.
