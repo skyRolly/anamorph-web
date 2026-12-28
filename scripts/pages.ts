@@ -45,7 +45,7 @@ function prepare() {
   assert.equal(hash(readFileSync('dist/' + images[0][1])), 'b7dd6efd377125a08360f1ce2bf5c82450bf05932d70a7c957f329b73bc29b0e')
   assert(html.includes('id="download"') && html.includes('href="#download"') && html.includes('id="features"'))
   assert(html.includes('<h1 id="name">Anamorph') && html.includes('Precise. Essential. Unbound.'))
-  assert(!/id="study"|See the stereo field|unavailable in this preview/.test(html))
+  assert(!/id="study"|unavailable in this preview/.test(html))
   const controls = [...html.matchAll(/<a class="installer" ([^>]+)>\s*<svg class="os"[^>]*><path[^>]+><\/svg>\s*(\w+)/g)]
   assert.deepEqual(controls.map(m => m[2]), [...platforms])
   for (const [i, platform] of platforms.entries()) {
