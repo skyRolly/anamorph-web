@@ -105,10 +105,10 @@ for (const [width, height] of [[1440, 900], [390, 844], [768, 1024]]) {
       if (request.resourceType() === 'stylesheet') lateStyles.push(request.url())
     })
     await expect(expanded).toHaveCount(0)
-    await expect(page.locator('.feature')).toHaveText(['Create width.', 'Shape each band.', 'Inspect the signal.', 'Compare by ear.'])
+    await expect(page.locator('.feature')).toHaveText(['Create width.', 'Shape each band.', 'See the stereo field.', 'Compare by ear.'])
     await expect(page.locator('.summary')).toHaveText([
-      'Four ways to turn mono into stereo.', 'Up to 4 bands.',
-      'Stereo width, phase and balance in real time.', 'Level-matched A/B comparisons.',
+      'Four ways to turn mono into stereo.', 'Independent width control across the spectrum.',
+      'Width, phase and balance in real time.', 'Level-matched A/B switching.',
     ])
     for (let i = 0; i < 4; i++) {
       const summary = summaries.nth(i)

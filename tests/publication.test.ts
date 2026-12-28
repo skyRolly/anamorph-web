@@ -16,7 +16,7 @@ test('the approved icon, two still horizons and feature descriptions exist befor
   const html = withStills(withRelease(page, preview))
   assert.equal(html.match(/<svg class="still"/g)?.length, 2)
   assert.equal(html.match(/src="\/src\/approved\/anamorph-rounded-1024.png"/g)?.length, 2)
-  assert.doesNotMatch(html, /#study|interactive vectorscope|See the stereo field/)
+  assert.doesNotMatch(html, /#study|interactive vectorscope/)
   assert.equal(html.match(/<h1\b/g)?.length, 1)
   assert.match(html, /Precise\. Essential\. Unbound\./)
   const features = html.split('id="features"')[1].split('</main>')[0]
@@ -26,7 +26,7 @@ test('the approved icon, two still horizons and feature descriptions exist befor
   assert.match(algorithms, /<h3>Algorithms<\/h3>/)
   assert.deepEqual([...algorithms.matchAll(/<dt>([^<]+)<\/dt>/g)].map(m => m[1]), ['Haas', 'Velvet Noise', 'Chorus', 'Dimensional'])
   assert.doesNotMatch(algorithms + bands, /Factory preset|Mono To Stereo|Wide Master/)
-  assert.match(bands, /Up to 4 bands\./)
+  assert.match(bands, /Independent width control across the spectrum\./)
   assert.match(bands, /data-demo="bands"/)
   assert.match(scope, /data-demo="scope"/)
   assert.match(compare, /Start with one of ten factory presets or save your own user presets\.<\/p>\s*<div class="demo" data-demo="compare"/)
