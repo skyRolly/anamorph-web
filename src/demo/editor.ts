@@ -19,14 +19,32 @@ const hint = {
 
 type WheelMotion = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'shiftKey'> & {
   webkitDirectionInvertedFromDevice?: boolean
+  wheelDeltaX?: number
+  wheelDeltaY?: number
+  view?: Pick<Window, 'innerWidth' | 'innerHeight'> | null
+}
+
+function hasTransposedNotches(e: WheelMotion) {
+  if (!e.view || e.deltaMode !== 0 || (e.deltaX && e.deltaY)) return false
+
+  // WebKit reports 120 legacy units per notch, opposite to the DOM pixel delta.
+  const units = e.deltaX ? e.wheelDeltaX : e.wheelDeltaY
+  if (!units || units % 120 !== 0) return false
+  const pixelsPerNotch = (e.deltaX || e.deltaY) / (-units / 120)
+
+  // GTK swaps Scrollbar::pixelsPerLineStep along with the axes. WPE keeps
+  // both intact. Require an unambiguous match to the other axis.
+  const stepX = Math.trunc(e.view.innerWidth ** (2 / 3))
+  const stepY = Math.trunc(e.view.innerHeight ** (2 / 3))
+  return stepX !== stepY && pixelsPerNotch === (e.deltaX ? stepY : stepX)
 }
 
 export function wheelDelta(event: WheelMotion, device: Pick<Navigator, 'platform' | 'maxTouchPoints'>) {
   let { deltaX: x, deltaY: y } = event
   const { deltaMode, webkitDirectionInvertedFromDevice: inverted } = event
-  // WebKitGTK transposes both axes for Shift+wheel before dispatch. JUCE's
-  // X11 backend keeps the original axes, as do Chromium and Firefox.
-  if (event.shiftKey && inverted === false && device.platform.startsWith('Linux')) [x, y] = [y, x]
+  if (event.shiftKey && inverted !== undefined && device.platform.startsWith('Linux') && hasTransposedNotches(event)) {
+    [x, y] = [y, x]
+  }
 
   // DOM axes have the opposite signs to JUCE's. Match wheelDominantDelta,
   // including its vertical tie-break and per-event isReversed correction.

@@ -78,7 +78,9 @@ The [band model](src/demo/bands.ts) and [gestures](src/demo/editor.ts) follow th
 | Wheel | The dominant axis adjusts the split or width. A wheel burst follows its original target and a drag retains control outside the plot. |
 | Keyboard | Tab reaches the controls. Arrow keys adjust values or move a band, Shift gives larger steps, Home and End reach limits, 0 resets, Enter edits a split and Delete removes it. |
 
-Wheel direction follows the [plug-in’s dominant-axis rule](https://github.com/skyRolly/Anamorph/blob/0e581b0a4c9c72d894a8c1963a97dff083e74537/src/gui/LookAndFeel.h#L299-L303). Vertical motion wins ties. On Linux, the demo undoes [WebKitGTK’s Shift+wheel axis swap](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/API/gtk/WebKitWebViewBase.cpp#L1339-L1351) before choosing the axis.
+Wheel direction follows the [plug-in’s dominant-axis rule](https://github.com/skyRolly/Anamorph/blob/0e581b0a4c9c72d894a8c1963a97dff083e74537/src/gui/LookAndFeel.h#L299-L303). Vertical motion wins ties.
+
+On Linux, [WebKitGTK swaps axes on Shift+wheel](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/API/gtk/WebKitWebViewBase.cpp#L1478-L1495), while [WPE preserves them](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/Shared/wpe/WebEventFactoryWPE.cpp#L182-L219). The demo restores the original axis only when the pixels per notch uniquely match [WebKit’s step for the opposite viewport dimension](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/platform/Scrollbar.cpp#L69-L78). Smooth or ambiguous input keeps the browser’s axes.
 
 On macOS, the demo reads [WebKit’s direction flag](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/dom/WheelEvent.h#L61) on each event. If a Mac browser omits the flag, the demo assumes natural scrolling is on. Turning it off in macOS can then reverse the controls relative to the plug-in. An iPad reporting a Mac platform keeps its tablet behavior.
 
