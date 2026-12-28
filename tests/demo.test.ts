@@ -4,8 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Meters, Spectrum } from '../src/demo/analysis.ts'
 import { Bands, formatHz, frequency, parseHz, widthY, xAt } from '../src/demo/bands.ts'
-import { duration, loopStart, presets, sources } from '../src/demo/catalog.ts'
-import { loopFrames } from '../src/demo/mp3.ts'
+import { analysisSize, duration, guard, loopStart, presets, sources } from '../src/demo/catalog.ts'
+import { loopFrames, windowStart } from '../src/demo/mp3.ts'
 import waveforms from '../src/demo/waveforms.json' with { type: 'json' }
 
 const near = (a: number, b: number, tolerance = .0001) =>
@@ -361,5 +361,27 @@ test('every shipped loop has a complete, guarded MP3 excerpt and truncated files
       assert.equal(clip.length % 1152, 0)
     }
     for (const end of [0, 3, 100, bytes.byteLength - 1]) assert.equal(loopFrames(bytes.slice(0, end), 0), undefined)
+  }
+})
+
+test('paused windows stay sample-aligned within the selected slot, including near the loop seam', () => {
+  for (const key of Object.keys(sources)) {
+    const bytes = Uint8Array.from(readFileSync('src/demo/audio/' + key + '.mp3')).buffer
+    for (let i = -1; i < presets.length; i++) {
+      const loop = loopFrames(bytes, i)!
+      for (const time of [0, .001, .05, .051, .12, .16, 4, duration - .001]) {
+        const sample = windowStart(time)
+        assert.ok(sample >= -guard * 48000 && sample + analysisSize <= (duration + guard) * 48000)
+        assert.equal((sample + analysisSize) % (duration * 48000), Math.round((time || .18) * 48000))
+        const clip = loopFrames(bytes, i, sample)!
+        assert.ok(clip.length < 48000 && clip.start * 48000 + analysisSize <= clip.length)
+        // Each MPEG frame holds 1152 samples. Both paths must start the
+        // analysis at the same position within the same encoded frame.
+        const delta = Math.round((loop.start - clip.start) * 48000) + sample
+        assert.equal(delta % 1152, 0)
+        const part = Buffer.from(clip.bytes)
+        assert.ok(Buffer.from(loop.bytes).includes(part))
+      }
+    }
   }
 })

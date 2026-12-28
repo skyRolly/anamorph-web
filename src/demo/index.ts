@@ -195,7 +195,7 @@ export function mount(reduced: MediaQueryList) {
   window.addEventListener('pagehide', stop)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stop()
-    else schedule()
+    else player.refresh()
   })
   if (supportsAudio) void player.load()
 }

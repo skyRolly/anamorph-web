@@ -1,5 +1,6 @@
-import { duration, loopStart, presets, sources } from './catalog.ts'
-import { loopFrames } from './mp3.ts'
+import { analysisSize, duration, loopStart, presets, sources } from './catalog.ts'
+import { loopFrames, windowStart } from './mp3.ts'
+import type { Stereo } from './player.ts'
 
 const urls = import.meta.glob<string>('./audio/*.mp3', { query: '?url', import: 'default', eager: true })
 const files = new Map<string, Promise<ArrayBuffer> | ArrayBuffer | null>()
@@ -19,6 +20,7 @@ async function audioFile(source: string, priority: 'low' | 'high') {
     if (!response.ok) throw new Error('Audio request failed')
     const bytes = await response.arrayBuffer()
     files.set(source, bytes)
+    paused?.queue(source, bytes)
     return bytes
   }).catch(error => {
     files.set(source, null)
@@ -53,12 +55,71 @@ export interface Loop { buffer: AudioBuffer, start: number }
 export async function decodeLoop(source: string, preset: number, selected: () => boolean): Promise<Loop | undefined> {
   const bytes = await audioFile(source, 'high')
   if (!selected()) return
-  const clip = loopFrames(bytes, preset)
+  return excerpt(bytes, preset)
+}
+
+async function excerpt(bytes: ArrayBuffer, preset: number, sample?: number) {
+  const clip = loopFrames(bytes, preset, sample)
   if (!clip) return
   const buffer = await decode(clip.bytes)
   if (buffer.sampleRate === 48000 && buffer.numberOfChannels === 2 && buffer.length === clip.length) {
     return { buffer, start: clip.start }
   }
+}
+
+function samples({ buffer, start }: Loop, offset = 0): Stereo {
+  const first = Math.round(start * buffer.sampleRate) + offset
+  const left = new Float32Array(analysisSize), right = new Float32Array(analysisSize)
+  buffer.copyFromChannel(left, 0, first)
+  buffer.copyFromChannel(right, 1, first)
+  return { left, right, rate: buffer.sampleRate }
+}
+
+// One stereo window per downloaded source at the current preset and position.
+// Keep only the 64 KiB of samples, never the decoded excerpts or extra banks.
+let paused: ReturnType<typeof analysisWindows> | undefined
+
+function analysisWindows(preset: number, sample: number, refresh: () => void, scrubbing: boolean) {
+  const signals = new Map<string, Stereo | undefined>()
+  let selected: string
+  async function fill(source: string, bytes: ArrayBuffer) {
+    if (paused?.signals !== signals || document.hidden || signals.has(source)) return
+    // Reserve the slot while decoding. A playable loop can still fill it first.
+    signals.set(source, undefined)
+    const clip = await excerpt(bytes, preset, sample).catch(() => undefined)
+    if (!clip || paused?.signals !== signals || signals.get(source) || files.get(source) !== bytes) return
+    signals.set(source, samples(clip))
+    if (source === selected) refresh()
+  }
+
+  // Prioritize the selection. Warm the others one at a time, including
+  // later preload completions. Coalesce seeks while dragging the playhead.
+  let pending = new Promise<void>(resolve => setTimeout(resolve, scrubbing ? 60 : 0))
+  function queue(source: string, bytes: ArrayBuffer) {
+    if (source === selected) void fill(source, bytes)
+    else pending = pending.then(() => fill(source, bytes))
+  }
+  function select(source: string, loop?: Loop) {
+    selected = source
+    if (signals.get(source)) return
+    if (loop) signals.set(source, samples(loop, sample))
+    else {
+      const bytes = files.get(source)
+      if (bytes instanceof ArrayBuffer) void fill(source, bytes)
+    }
+  }
+  for (const [source, bytes] of files) if (bytes instanceof ArrayBuffer) queue(source, bytes)
+  return { preset, sample, signals, queue, select }
+}
+
+export function clearWindows() { paused = undefined }
+
+export function pausedSignal(source: string, preset: number, offset: number, loop: Loop | undefined,
+  refresh: () => void, scrubbing: boolean) {
+  const sample = windowStart(offset)
+  if (paused?.preset !== preset || paused.sample !== sample) paused = analysisWindows(preset, sample, refresh, scrubbing)
+  paused.select(source, loop)
+  return paused.signals.get(source)
 }
 
 export async function decodeBank(source: string, selected: () => boolean) {
@@ -77,6 +138,7 @@ export async function decodeBank(source: string, selected: () => boolean) {
     return buffer
   } catch (error) {
     files.set(source, null)
+    paused?.signals.delete(source)
     throw error
   } finally {
     decoding = undefined

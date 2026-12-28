@@ -8,6 +8,7 @@ export const sources = {
   guitar: 'Guitar', pad: 'Synth Pad', percussion: 'Percussion', lead: 'Mono Lead',
 }
 export const initialPreset = 8
+export const analysisSize = 8192
 export const duration = 9.6 // four bars at 100 BPM
 export const guard = 0.12 // wrapped audio on either side isolates the loop from MP3 frame boundaries
 export const stride = duration + 2 * guard

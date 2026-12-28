@@ -1,7 +1,7 @@
 import { clamp, frequency } from './bands.ts'
+import { analysisSize as size } from './catalog.ts'
 import type { Stereo } from './player.ts'
 
-const size = 8192
 const half = size / 2
 const window = Float32Array.from({ length: size }, (_, i) =>
   (1 - Math.cos(2 * Math.PI * i / (size - 1))) / (size - 1))

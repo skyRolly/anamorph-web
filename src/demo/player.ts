@@ -1,5 +1,5 @@
-import { duration, initialPreset, loopStart } from './catalog.ts'
-import { decodeBank, decodeLoop, downloaded, type Loop } from './audio.ts'
+import { analysisSize, duration, initialPreset, loopStart } from './catalog.ts'
+import { clearWindows, decodeBank, decodeLoop, downloaded, pausedSignal, type Loop } from './audio.ts'
 import { crossover } from './filters.ts'
 import type { BandSettings } from './bands.ts'
 
@@ -23,7 +23,7 @@ function monitor(ctx: AudioContext) {
   invert.gain.value = -1
   splitter.connect(invert, 1)
   const sum = ctx.createAnalyser(), difference = ctx.createAnalyser()
-  sum.fftSize = difference.fftSize = 8192
+  sum.fftSize = difference.fftSize = analysisSize
   splitter.connect(sum, 0)
   splitter.connect(sum, 1)
   splitter.connect(difference, 0)
@@ -49,7 +49,7 @@ function monitor(ctx: AudioContext) {
 }
 
 function voice(ctx: AudioContext, loop: Loop, destination: AudioNode,
-  offset: number, bands?: BandSettings, previous?: { start: number, stop(time: number): void }) {
+  offset: number, bands?: BandSettings, previous?: { start?: number, stop(time: number): void }) {
   const source = ctx.createBufferSource()
   source.buffer = loop.buffer
   source.loop = true
@@ -74,7 +74,7 @@ function voice(ctx: AudioContext, loop: Loop, destination: AudioNode,
     level.disconnect()
   }
   return {
-    bank, start,
+    loop, bands, bank, start,
     stop(t = ctx.currentTime) {
       const current = level.gain.value
       level.gain.cancelScheduledValues(t)
@@ -93,8 +93,8 @@ export class Player {
   loading = false
   error = ''
   buffer?: AudioBuffer
-  signal: Stereo = { left: new Float32Array(8192), right: new Float32Array(8192), rate: 48000 }
 
+  private signal: Stereo = { left: new Float32Array(analysisSize), right: new Float32Array(analysisSize), rate: 48000 }
   private request = 0
   private cue?: { preset: number, loop?: Loop }
   private ctx?: AudioContext
@@ -102,6 +102,7 @@ export class Player {
   private current?: ReturnType<typeof voice>
   private offset = 0
   private frozen = false
+  private display?: Stereo
   private idle?: number
   private settings: () => BandSettings
   private notify: () => void
@@ -118,6 +119,10 @@ export class Player {
   get render() { return this.bypass ? -1 : this.preset }
   get sounding() { return !!this.current }
   get waiting() { return this.loading && !downloaded(this.source) }
+
+  private get loop() {
+    return this.buffer ? { buffer: this.buffer, start: loopStart(this.render, this.buffer.duration) } : this.cue?.loop
+  }
 
   async load(source = this.source) {
     if (this.source === source && (this.loading || this.buffer)) return
@@ -148,7 +153,7 @@ export class Player {
     // the other ten renders are now available for instant preset changes.
     const started = this.cue?.loop && this.current
     this.cue = undefined
-    if (started) this.notify()
+    if (started || !this.playing) this.refresh()
     else this.sync()
   }
 
@@ -161,6 +166,7 @@ export class Player {
       this.monitor ??= monitor(this.ctx)
       const ready = this.ctx.resume()
       this.playing = true
+      clearWindows()
       if (!this.buffer && !this.loading) void this.load()
       else this.sync()
       await ready
@@ -179,20 +185,29 @@ export class Player {
   pause() {
     if (this.current) {
       this.read()
-      this.frozen = true
+      // If the outgoing source is still sounding, let the incoming one
+      // replace it on the displays as soon as samples are available.
+      this.frozen = !!this.loop
     }
     this.remember()
     this.playing = false
     // Let the stop ramp finish, then relinquish the audio device.
     clearTimeout(this.idle)
     if (this.ctx) this.idle = window.setTimeout(() => { void this.ctx?.suspend() }, 100)
-    this.notify()
+    this.refresh()
   }
 
   seek(seconds: number) {
-    this.remember()
     this.offset = Math.min(seconds, duration - .01)
-    this.sync()
+    if (!this.current) {
+      this.frozen = false
+      return this.refresh(true)
+    }
+    // The selected source or preset may still be loading. Crossfade the
+    // sounding loop with its own settings, starting a new clock at the seek.
+    const { loop, bands, stop } = this.current
+    this.current = voice(this.ctx!, loop, this.monitor!.input, this.offset, bands, { stop })
+    this.notify()
   }
 
   sync() {
@@ -201,10 +216,10 @@ export class Player {
     // Queue the short loop first even when paused. A serial decoder would
     // otherwise put an immediate Play behind the full bank.
     if (this.loading && this.cue?.preset !== preset) void this.prepareLoop(preset)
+    const loop = this.loop
     if (!this.playing) this.remember()
-    else if (this.buffer) this.play({ buffer: this.buffer, start: loopStart(preset, this.buffer.duration) })
-    else if (this.cue?.loop) this.play(this.cue.loop)
-    this.notify()
+    else if (loop) this.play(loop)
+    this.refresh()
   }
 
   // Keep the previous voice running until we can crossfade. A browser that
@@ -215,6 +230,7 @@ export class Player {
     if (!loop || this.cue !== cue) return
     this.cue.loop = loop
     if (this.playing) this.sync()
+    else this.refresh()
   }
 
   private play(loop: Loop) {
@@ -223,29 +239,30 @@ export class Player {
   }
 
   updateBands() {
-    const bank = this.current?.bank
-    if (!bank) return
+    const current = this.current
+    if (!current?.bank || !this.loop) return
     const settings = this.settings()
-    if (bank.canGlide(settings.splits)) bank.update(settings)
-    else this.sync()
+    if (!current.bank.canGlide(settings.splits)) return this.sync()
+    current.bank.update(settings)
+    current.bands = settings
+  }
+
+  refresh(scrubbing = false) {
+    if (document.hidden) clearWindows()
+    else if (!this.playing) {
+      // Keep the last complete display until the selected samples are ready.
+      // On pause keep the live output, including any solo or split edits.
+      const still = pausedSignal(this.source, this.render, this.offset, this.loop, () => this.refresh(), scrubbing)
+      if (still && !this.frozen) this.display = still
+    }
+    this.notify()
   }
 
   read() {
-    const { signal, buffer } = this
     if (this.current) {
-      this.monitor!.read(signal)
-    } else if (!this.frozen) {
-      if (!buffer) return
-      // A stationary window of the same music keeps the instruments legible
-      // before play. On pause retain the actual processed samples above,
-      // including a solo or live split. On seek read the new position.
-      const time = this.offset === 0 ? .18
-        : this.offset < signal.left.length / buffer.sampleRate ? this.offset + duration : this.offset
-      const end = Math.round((loopStart(this.render, buffer.duration) + time) * buffer.sampleRate)
-      buffer.copyFromChannel(signal.left, 0, end - signal.left.length)
-      buffer.copyFromChannel(signal.right, 1, end - signal.right.length)
-      signal.rate = buffer.sampleRate
+      this.monitor!.read(this.signal)
+      this.display = this.signal
     }
-    return signal
+    return this.display
   }
 }
