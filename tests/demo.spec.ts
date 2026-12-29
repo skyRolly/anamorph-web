@@ -1371,7 +1371,7 @@ test('Play, Bypass and source changes work before the full bank is decoded', asy
   await source.selectOption('bass')
   await page.locator('[data-demo=compare] .play').click()
   await expect.poll(async () => (await probe()).starts.length).toBe(3)
-  await expect(page.locator('.play.playing:not(.waiting)')).toHaveCount(3)
+  await expect(page.locator('.play.playing:not(.pending)')).toHaveCount(3)
   await expect(page.locator('[data-demo][aria-busy=true]')).toHaveCount(3)
   await page.evaluate(() => Reflect.get(window, 'releaseBank')())
   await expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3, { timeout: 15_000 })

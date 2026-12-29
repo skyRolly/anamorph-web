@@ -53,7 +53,8 @@ export function mount(reduced: MediaQueryList) {
   const buttons = [...features.querySelectorAll<HTMLInputElement>('.presets input')]
   if (!('ResizeObserver' in window) || !('IntersectionObserver' in window) || !plot.getContext('2d')) return
   const supportsAudio = !!(window.AudioContext && window.OfflineAudioContext)
-  const [multiband, vectorscope, comparison] = demos
+  const [multiband, vectorscope] = demos
+  const rows = demos.map(demo => demo.closest('details')!)
   const bands = editor(multiband, schedule, () => {
     player.updateBands()
     reflectOutput()
@@ -79,11 +80,10 @@ export function mount(reduced: MediaQueryList) {
     info.append(state, reset, status)
     const transport = demo.querySelector('.transport') ?? demo
     transport.append(info)
-    return { demo, info, state, reset, status }
+    return { demo, state, reset, status }
   })
   const visible = new Set<Element>()
   let frame = 0, previous = 0, refresh = true
-  let owner: HTMLElement | undefined
   let waveWidth = 0, waveHeight = 0
   let drawn: string | undefined
 
@@ -119,8 +119,8 @@ export function mount(reduced: MediaQueryList) {
 
   let noticeTimer: number | undefined
   function reflectOutput(delayed = false) {
-    // A cached switch normally finishes within a few frames. Don't move
-    // the preset buttons for a transient message, but report a stuck decoder.
+    // A cached switch normally finishes within a few frames. Avoid flashing
+    // a transient message, but report a stuck decoder.
     const waiting = player.playing && player.waiting
     if (waiting && player.sounding && !delayed && buffered(player.source, player.render)) {
       noticeTimer ??= window.setTimeout(() => reflectOutput(true), warmWait)
@@ -135,8 +135,7 @@ export function mount(reduced: MediaQueryList) {
     const name = presets[output.preset] ?? 'Bypass'
     const changes = !settings ? '' : !settings.enabled ? 'Multiband off'
       : edited(settings, output.preset) ? 'Multiband edited' : ''
-    const solo = settings?.enabled && settings.solo
-      ? 'Solo ' + settings.widths.flatMap((_, i) => settings.solo & (1 << i) ? [i + 1] : []).join(', ') : ''
+    const solo = settings?.enabled && settings.solo ? 'Solo' : ''
     const sourceName = (key: string) => sources[key as keyof typeof sources]
     let message = player.error
     if (waiting) {
@@ -146,13 +145,14 @@ export function mount(reduced: MediaQueryList) {
         message += ' Playing ' + [sourceName(output.source), name, changes, solo].filter(Boolean).join(' · ')
       }
     }
-    for (const { demo, info, state, reset, status } of indicators) {
+    for (const { demo, state, reset, status } of indicators) {
       let label = changes, action = solo
       if (demo === multiband) {
         label = settings ? name : ''
         action = settings ? '' : 'Bypass'
       }
       if (waiting) label = action = ''
+      else if (message && demo !== multiband) label = ''
       if (state.textContent !== label) state.textContent = label
       if (reset.textContent !== action) {
         reset.textContent = action
@@ -160,7 +160,6 @@ export function mount(reduced: MediaQueryList) {
         reset.hidden = !action
       }
       if (status.textContent !== message) status.textContent = message
-      info.classList.toggle('sr-only', !(message || label || action))
     }
   }
 
@@ -172,7 +171,6 @@ export function mount(reduced: MediaQueryList) {
       play.setAttribute('aria-label', (pending ? 'Cancel playback of ' : player.playing ? 'Pause ' : 'Play ') + name)
       play.classList.toggle('pending', pending)
       play.classList.toggle('playing', player.playing)
-      play.classList.toggle('waiting', player.waiting)
       demo.setAttribute('aria-busy', String(player.loading))
       demo.querySelector<HTMLSelectElement>('.source')!.value = player.source
     }
@@ -199,36 +197,26 @@ export function mount(reduced: MediaQueryList) {
     }
     player.sync()
   }
-  buttons.forEach(button => button.addEventListener('click', () => {
-    owner = comparison
-    selectOutput(button)
-  }))
-  preset.addEventListener('change', () => {
-    owner = vectorscope
-    selectOutput(preset)
-  })
+  buttons.forEach(button => button.addEventListener('click', () => selectOutput(button)))
+  preset.addEventListener('change', () => selectOutput(preset))
   bypass.addEventListener('click', () => {
-    owner = comparison
     player.bypass = !player.bypass
     player.sync()
   })
   seek.addEventListener('input', () => player.seek(seek.valueAsNumber))
 
   for (const demo of demos) {
-    const row = demo.closest('details')!
-    demo.querySelector('.play')!.addEventListener('click', () => {
-      owner = demo
-      void player.toggle()
-    })
+    demo.querySelector('.play')!.addEventListener('click', () => void player.toggle())
     demo.querySelector('.source')!.addEventListener('change', e => {
-      owner = demo
       void player.load((e.target as HTMLSelectElement).value)
-    })
-    row.addEventListener('toggle', () => {
-      if (!row.open && owner === demo) player.pause()
     })
     demo.hidden = !supportsAudio && demo.dataset.demo !== 'bands'
     if (!supportsAudio) demo.querySelector<HTMLElement>('.transport')?.setAttribute('hidden', '')
+  }
+  for (const row of rows) {
+    row.addEventListener('toggle', () => {
+      if (player.playing && !rows.some(panel => panel.open)) player.pause()
+    })
   }
 
   scope.hidden = !supportsAudio

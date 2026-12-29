@@ -201,8 +201,12 @@ for (const link of document.querySelectorAll('.jump')) {
 }
 
 disclosures(still)
+const features = select('#features')
 const demoRows = document.querySelectorAll<HTMLDetailsElement>('details:has([data-demo])')
 const demos = () => import('./demo/index.ts')
+const canPlay = !!(window.AudioContext && window.OfflineAudioContext && window.ResizeObserver &&
+  window.IntersectionObserver && features.querySelector<HTMLCanvasElement>('.plot canvas')?.getContext('2d'))
+if (canPlay) features.classList.add('demos-pending')
 
 // Warm the module and audio after the initial page has loaded. Keep the
 // controls unmounted until a disclosure opens and respect explicit data saving.
@@ -214,8 +218,7 @@ function warmAudio(module: Awaited<ReturnType<typeof demos>>) {
 }
 window.addEventListener('load', () => {
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
-  if (!demoRows.length || connection?.saveData || !window.AudioContext || !window.OfflineAudioContext ||
-    !window.ResizeObserver || !window.IntersectionObserver) return
+  if (!demoRows.length || connection?.saveData || !canPlay) return
   preloadPending = true
   demos().then(warmAudio).catch(() => {})
 }, { once: true })
@@ -232,6 +235,7 @@ async function loadDemos() {
     const module = await demos()
     warmAudio(module)
     module.mount(still)
+    features.classList.remove('demos-pending')
     for (const row of demoRows) row.removeEventListener('toggle', loadDemos)
     for (const [row, notice] of notices) {
       if (row.open && notice.contains(document.activeElement)) {
@@ -253,7 +257,7 @@ async function loadDemos() {
         retry.textContent = 'Retry'
         retry.addEventListener('click', loadDemos)
         notice.append(message, retry)
-        row.querySelector('[data-demo]')!.after(notice)
+        row.querySelector('[data-demo]')!.before(notice)
         message.textContent = 'Audio demos unavailable.'
         notices.set(row, notice)
       } else {

@@ -9,6 +9,14 @@ const compare = '[data-demo=compare]'
 const open = (page: Page, name: string) => page.locator('details:has([data-demo=' + name + ']) summary')
 const ready = (page: Page) => expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3, { timeout: 12_000 })
 
+// Compare document coordinates, even when clicking a control scrolled it into view.
+const layout = (page: Page) => page.locator(
+  'details summary, .multiband, .play, .choice, .scope, .seek, .bypass, .presets label, .formats',
+).evaluateAll(controls => controls.map(el => {
+  const { x, y, width, height } = el.getBoundingClientRect()
+  return [x, height ? y + scrollY : 0, width, height].map(Math.round)
+}))
+
 test.use({ reducedMotion: 'reduce' })
 
 for (const touch of [false, true]) test.describe(touch ? 'Phone' : 'Desktop', () => {
@@ -23,10 +31,16 @@ for (const touch of [false, true]) test.describe(touch ? 'Phone' : 'Desktop', ()
       ? route.fulfill({ status: 503, body: '' }) : route.continue())
     await page.goto('./#features')
     await expect.poll(() => attempts).toBe(1)
-    await open(page, 'compare').click()
-    const retry = page.getByRole('button', { name: 'Retry' })
+    if (touch) {
+      await page.addStyleTag({ content: 'html { font-size: 200% }' })
+      await page.locator('#expand').tap()
+    } else await open(page, 'compare').click()
+    const row = page.locator('details:has([data-demo=compare])')
+    const retry = row.getByRole('button', { name: 'Retry' })
     await expect(retry).toBeVisible()
-    await expect(page.getByRole('status')).toHaveText('Audio demos unavailable.')
+    await expect(row.getByRole('status')).toHaveText('Audio demos unavailable.')
+    await page.evaluate(() => document.fonts.ready)
+    const before = await layout(page)
     expect(attempts).toBe(2)
     if (touch) await retry.tap()
     else {
@@ -34,6 +48,7 @@ for (const touch of [false, true]) test.describe(touch ? 'Phone' : 'Desktop', ()
       await open(page, 'compare').click()
     }
     await ready(page)
+    expect(await layout(page)).toEqual(before)
     await expect(page.locator('.demo-retry')).toHaveCount(0)
     await expect(page.locator('.demo [role=status]')).toHaveCount(3)
     expect((await probe()).starts).toHaveLength(0)
@@ -44,6 +59,82 @@ for (const touch of [false, true]) test.describe(touch ? 'Phone' : 'Desktop', ()
     await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
     await expect(page.locator('.play.playing')).toHaveCount(3)
     expect((await probe()).starts).toHaveLength(1)
+  })
+
+  test('hints and long preset names never displace controls or the next section', async ({ page }) => {
+    if (touch) await page.setViewportSize({ width: 320, height: 568 })
+    await page.goto('./#features')
+    await page.locator('#expand').click()
+    await ready(page)
+    await page.evaluate(() => document.fonts.ready)
+    const base = await layout(page)
+    const clear = page.getByRole('button', { name: 'Clear Solo', exact: true })
+    await page.locator('.solo').first().press('Enter')
+    await expect(clear).toHaveText(['Solo', 'Solo'])
+    expect(await layout(page)).toEqual(base)
+    await page.locator('.width').first().press('Home')
+    await page.locator('.solo').nth(2).press('Enter')
+    await expect(clear).toHaveText(['Solo', 'Solo'])
+    expect(await layout(page)).toEqual(base)
+    await page.locator('.bypass').click()
+    await expect(clear).toHaveCount(0)
+    expect(await layout(page)).toEqual(base)
+    await page.getByRole('button', { name: 'Turn off Bypass' }).click()
+    expect(await layout(page)).toEqual(base)
+    await clear.last().click()
+    await page.locator('.power').click()
+    expect(await layout(page)).toEqual(base)
+    await page.getByRole('radio', { name: 'Synth Dimension' }).click()
+    expect(await layout(page)).toEqual(base)
+  })
+
+  test('only closing the last playback row pauses the shared loop', async ({ page }) => {
+    const probe = await listen(page)
+    await page.goto('./#features')
+    await page.locator('#expand').click()
+    await ready(page)
+    await page.locator(compare + ' .play').click()
+    await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+    await page.locator('.bypass').click()
+    await page.getByRole('button', { name: 'Turn off Bypass' }).click()
+    const { starts } = await probe()
+    for (const name of ['bands', 'compare']) {
+      await open(page, name).click()
+      const { time } = await probe()
+      await expect.poll(async () => (await probe()).time).toBeGreaterThan(time + .15)
+      await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+      await expect(page.locator('.play[aria-label^=Pause]')).toHaveCount(3)
+      expect((await probe()).starts).toEqual(starts)
+    }
+    await open(page, 'scope').click()
+    await expect(page.locator('details[open]')).toHaveCount(1) // 01 has no transport.
+    await expect(page.locator('.play.playing')).toHaveCount(0)
+    await expect.poll(async () => (await probe()).state).toBe('suspended')
+  })
+
+  test('Play resumes the decoded loop offline even when retrying the full bank fails', async ({ page }) => {
+    const probe = await listen(page)
+    const { requests, release } = await holdMix(page, 'offline')
+    const demo = page.locator(compare)
+    const play = demo.locator('.play')
+    try {
+      await page.goto('./#features')
+      await open(page, 'compare').click()
+      await play.click()
+      await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+    } finally {
+      release()
+    }
+    await expect(demo.getByRole('status')).toContainText('Only this loop')
+    await play.click()
+    await expect.poll(async () => (await probe()).state).toBe('suspended')
+    await play.click()
+    await expect.poll(async () => (await probe()).starts.length).toBe(2)
+    await ready(page)
+    await expect(demo.getByRole('status')).toContainText('Only this loop')
+    await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+    await expect(play).toHaveAccessibleName(/Pause/)
+    expect(requests).toEqual(['full', 'bytes=' + waveforms.ranges.mix.clips[9], 'full'])
   })
 
   test('the active panel exposes Bypass, edits and Solo without recalling the preset', async ({ page }) => {
@@ -68,13 +159,13 @@ for (const touch of [false, true]) test.describe(touch ? 'Phone' : 'Desktop', ()
     await open(page, 'scope').click()
     const scope = page.locator('[data-demo=scope]')
     await expect(scope.locator('.demo-info')).toContainText('Multiband edited')
-    await expect(scope.getByRole('button', { name: 'Clear Solo 1, 3' })).toBeVisible()
+    await expect(scope.getByRole('button', { name: 'Clear Solo', exact: true })).toHaveText('Solo')
     await scope.locator('.scope-preset').selectOption('dry')
     await expect(scope.locator('.demo-info button')).toBeHidden()
     await scope.locator('.scope-preset').selectOption({ label: 'Wide Master' })
     await open(page, 'scope').click()
     await open(page, 'compare').click()
-    const clear = page.getByRole('button', { name: 'Clear Solo 1, 3' })
+    const clear = page.getByRole('button', { name: 'Clear Solo', exact: true })
     if (touch) await clear.tap()
     else await clear.press('Enter')
     await expect(page.locator('.solo[aria-pressed=true]')).toHaveCount(0)
@@ -89,9 +180,40 @@ for (const touch of [false, true]) test.describe(touch ? 'Phone' : 'Desktop', ()
   })
 })
 
+test('the reset buttons brighten on hover and return to their active colors', async ({ page }) => {
+  await page.goto('./#features')
+  await page.locator('#expand').click()
+  await ready(page)
+  await page.locator('.bypass').click()
+  const colors = (selector: string) => page.locator(selector).evaluate(el => {
+    const { color, borderColor, backgroundColor } = getComputedStyle(el)
+    return [color, borderColor, backgroundColor]
+  })
+  const hover = await colors('.bypass')
+  await page.mouse.move(5, 5)
+  const active = await colors('.bypass')
+  expect(hover).not.toEqual(active)
+  const reset = '[data-demo=bands] .demo-info button'
+  expect(await colors(reset)).toEqual(active)
+  await page.locator(reset).hover()
+  expect(await colors(reset)).toEqual(hover)
+  await page.locator(reset).click()
+  await page.locator('.solo').first().press('Enter')
+  for (const name of ['scope', 'compare']) {
+    const solo = '[data-demo=' + name + '] .demo-info button'
+    await page.mouse.move(5, 5)
+    const normal = await colors(solo)
+    await page.locator(solo).hover()
+    const bright = await colors(solo)
+    for (const [i, color] of bright.entries()) expect(color).not.toBe(normal[i])
+    await page.mouse.move(5, 5)
+    expect(await colors(solo)).toEqual(normal)
+  }
+})
+
 // Hold the full bank behind a gate. Serve the exact VBR bytes a static host
 // would send, or simulate a host which ignores or misreports Range.
-async function holdMix(page: Page, mode: 'partial' | 'ignore' | 'wrong' | 'late' = 'partial') {
+async function holdMix(page: Page, mode: 'partial' | 'ignore' | 'wrong' | 'late' | 'offline' = 'partial') {
   const file = readFileSync('src/demo/audio/mix.mp3')
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
@@ -101,7 +223,7 @@ async function holdMix(page: Page, mode: 'partial' | 'ignore' | 'wrong' | 'late'
     requests.push(range || 'full')
     if (!range) {
       await gate
-      return route.continue()
+      return mode === 'offline' ? route.abort('internetdisconnected') : route.continue()
     }
     if (mode === 'ignore') return route.fulfill({ contentType: 'audio/mpeg', body: file })
     if (mode === 'late' && range === 'bytes=' + waveforms.ranges.mix.clips[9]) await gate
@@ -170,6 +292,7 @@ test.describe('Mobile cold start', () => {
       await demo.locator('.play').tap()
       await expect(demo.getByRole('status')).toHaveText('Loading Full Mix…')
       await expect.poll(() => requests.length).toBe(2)
+      await expect(demo.locator('.play')).toHaveCSS('border-top-style', 'dashed')
       await demo.getByRole('button', { name: /Cancel playback/ }).tap()
       await expect(demo.getByRole('status')).toBeEmpty()
     } finally {
@@ -182,6 +305,27 @@ test.describe('Mobile cold start', () => {
     await page.locator('[data-demo=bands] .play').tap()
     await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
     expect(requests).toHaveLength(2)
+  })
+
+  test('the last open player cancels a cold start even if another row requested it', async ({ page }) => {
+    const probe = await listen(page)
+    const { requests, release } = await holdMix(page, 'late')
+    try {
+      await page.goto('./#features')
+      await open(page, 'bands').tap()
+      await open(page, 'scope').tap()
+      await page.locator('[data-demo=scope] .play').tap()
+      await expect.poll(() => requests.length).toBe(2)
+      await open(page, 'scope').tap()
+      await expect(page.locator('[data-demo=bands] .play')).toHaveAccessibleName(/Cancel playback/)
+      await open(page, 'bands').tap()
+      await expect(page.locator('.play.playing')).toHaveCount(0)
+    } finally {
+      release()
+    }
+    await ready(page)
+    await settle(page)
+    expect((await probe()).starts).toHaveLength(0)
   })
 
   test('a newer Bypass choice wins over a late wet loop and its bank', async ({ page }) => {
@@ -262,6 +406,7 @@ for (const mode of ['ignore', 'wrong'] as const) {
 }
 
 test('warm switches keep the preset grid still but report a stalled decoder', async ({ page }) => {
+  const probe = await listen(page)
   await page.setViewportSize({ width: 390, height: 844 })
   let finished = 0
   page.on('requestfinished', request => { if (request.url().endsWith('.mp3')) finished++ })
@@ -271,6 +416,7 @@ test('warm switches keep the preset grid still but report a stalled decoder', as
   await ready(page)
   const demo = page.locator(compare)
   await demo.locator('.play').click()
+  const before = await layout(page)
   const delta = await demo.locator('.source').evaluate((el: HTMLSelectElement) => {
     const gate = new Promise<void>(resolve => Reflect.set(window, 'resumeDecoder', resolve))
     OfflineAudioContext.prototype.decodeAudioData = new Proxy(OfflineAudioContext.prototype.decodeAudioData, {
@@ -287,9 +433,16 @@ test('warm switches keep the preset grid still but report a stalled decoder', as
   })
   expect(delta).toBe(0)
   await expect(demo.getByRole('status')).toHaveText('Loading Percussion… Playing Full Mix · Wide Master')
+  expect(await layout(page)).toEqual(before)
+  await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
+  for (const button of await page.locator('.play').all()) {
+    await expect(button).toHaveAccessibleName(/Pause/)
+    await expect(button).toHaveCSS('border-top-style', 'solid')
+  }
   await page.evaluate(() => Reflect.get(window, 'resumeDecoder')())
   await ready(page)
   await expect(demo.getByRole('status')).toBeEmpty()
+  expect(await layout(page)).toEqual(before)
 })
 
 test('immediate Play after a preset change skips superseded offline analysis', async ({ page }) => {
