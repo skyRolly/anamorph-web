@@ -81,6 +81,8 @@ export function scopeDisplay(canvas: HTMLCanvasElement) {
   const background = document.createElement('canvas')
   let ctx: Context | undefined, size = 0
   function resize(width: number) {
+    // Ignore transient sizes that leave no positive radius inside the grid.
+    if (width <= 34 + 2 * 18) return
     size = width
     ctx = fit(canvas, size, size)
     const backdrop = fit(background, size, size)

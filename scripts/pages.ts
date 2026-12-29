@@ -37,6 +37,11 @@ function prepare() {
   const html = readFileSync(index, 'utf8')
   assert(html.includes('<meta name="robots" content="noindex, nofollow">'))
   assert(html.includes('<title>Anamorph — Stereo imaging plug-in by RollyTech</title>'))
+  const card = /<meta property="og:image" content="\.\/(assets\/anamorph-share-[\w-]{8}\.png)">/.exec(html)
+  const icon = /<link rel="icon" [^>]*href="\.\/(assets\/anamorph-32-[\w-]{8}\.png)">/.exec(html)
+  assert(card && icon && !html.includes('property="og:url"'), 'Expected local, unstamped sharing assets')
+  assert(readFileSync('dist/' + card[1]).equals(readFileSync('src/approved/anamorph-share.png')))
+  assert.equal(hash(readFileSync('dist/' + icon[1])), 'f2a80389e5f47c23b69a0e8956f0492c5f1194a6970df0726c172bf633fb2002')
   assert.equal(html.match(/<svg class="still"/g)?.length, 2, 'Expected Mono and Stereo fallback art')
   for (const id of ['one', 'two']) assert(html.includes(`<use ${id === 'two' ? 'x="-110" ' : ''}href="#${id}"`))
   const images = [...html.matchAll(/<img class="(?:still|icon)" src="\.\/(assets\/anamorph-rounded-1024-[\w-]{8}\.png)"/g)]
@@ -44,6 +49,8 @@ function prepare() {
   assert.equal(images[0][1], images[1][1])
   assert.equal(hash(readFileSync('dist/' + images[0][1])), 'b7dd6efd377125a08360f1ce2bf5c82450bf05932d70a7c957f329b73bc29b0e')
   assert(html.includes('id="download"') && html.includes('href="#download"') && html.includes('id="features"'))
+  assert(!html.includes('id="demo"') && !html.includes('href="#demo"') && !html.includes('Audio demo'))
+  assert(html.includes('href="#download" draggable="false">Download</a>'))
   assert(html.includes('<h1 id="name">Anamorph') && html.includes('Precise. Essential. Unbound.'))
   assert(!/id="study"|unavailable in this preview/.test(html))
   const controls = [...html.matchAll(/<a class="installer" ([^>]+)>\s*<svg class="os"[^>]*><path[^>]+><\/svg>\s*(\w+)/g)]
@@ -69,7 +76,10 @@ function prepare() {
   assert.match(html, /href="\.\/assets\/geist-[^"]+\.woff2"/)
   assert(files.some(file => file.startsWith('assets/space-grotesk-') && file.endsWith('.woff2')))
   for (const file of notices) assert(readFileSync('dist/' + file).equals(readFileSync('public/' + file)))
-  writeFileSync(index, html.replace('</head>', `  ${marker}\n  </head>`))
+  // Crawlers read the HTML without running the app. Resolve only the share
+  // metadata against this Pages project, leaving the site's assets relative.
+  const sharing = `<meta property="og:url" content="${url.href}">\n    <meta property="og:image" content="${new URL(card[1], url).href}">`
+  writeFileSync(index, html.replace(card[0], sharing).replace('</head>', `  ${marker}\n  </head>`))
 
   for (const file of files) {
     const bytes = readFileSync('dist/' + file)

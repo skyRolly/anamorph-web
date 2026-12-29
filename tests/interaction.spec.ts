@@ -427,7 +427,7 @@ for (const downloads of fixtures) {
       const first = page.locator('.installer[href]').first()
       await first.evaluate((el: HTMLElement) => el.focus())
       await expect(first).not.toBeFocused()
-      await page.locator('nav a').focus()
+      await page.getByRole('link', { name: 'Features' }).focus()
       await page.keyboard.press('Tab')
       await expect(page.locator('#expand')).toBeFocused()
       await page.goto('./#download')

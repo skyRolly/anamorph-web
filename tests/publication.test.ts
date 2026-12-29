@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { PNG } from 'pngjs'
 import { presets } from '../src/demo/catalog.ts'
 import { withRelease } from '../src/publication.ts'
 import { release, type Release } from '../src/release.ts'
@@ -9,6 +10,21 @@ import { withStills } from '../src/stills.ts'
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const preview: Release = { ...release, links: {}, version: null, downloads: {}, captures: null, formatsConfirmed: false }
+
+test('the share card and favicon have their advertised dimensions and a canonical URL requires approval', () => {
+  const html = withRelease(page, { ...preview, canonical: undefined })
+  assert.doesNotMatch(html, /rel="canonical"|property="og:url"/)
+  assert.match(html, /property="og:image" content="\/src\/approved\/anamorph-share.png"/)
+  assert.match(html, /property="og:image:alt" content="Anamorph [^"]+"/)
+  assert.match(html, /rel="icon" type="image\/png" sizes="32x32" href="\/src\/approved\/anamorph-32.png\?no-inline"/)
+  for (const [name, width, height] of [['share', 1200, 630], ['32', 32, 32]] as const) {
+    const png = PNG.sync.read(readFileSync('src/approved/anamorph-' + name + '.png'))
+    assert.deepEqual([png.width, png.height], [width, height])
+  }
+  const approved = withRelease(page, { ...preview, canonical: 'https://example.org/product/' })
+  assert.match(approved, /<link rel="canonical" href="https:\/\/example\.org\/product\/">/)
+  assert.throws(() => withRelease(page, { ...preview, canonical: 'https://user:secret@example.org/' }))
+})
 
 test('the approved icon, two still horizons and feature descriptions exist before JavaScript', () => {
   const icon = readFileSync('src/approved/anamorph-rounded-1024.png')
@@ -42,6 +58,8 @@ test('each preview installer links to its own platform formats with an OS mark a
   assert.equal(html.match(/<svg class="download-arrow"/g)?.length, 3)
   assert.match(html, /href="#download"/)
   assert.match(html, /href="#features"/)
+  assert.doesNotMatch(html, /href="#demo"|id="demo"|Audio demo/)
+  assert.match(html, /href="#download" draggable="false">Download<\/a>/)
   assert.match(html, /<h3 id="formats-title">Formats<\/h3>/)
   assert.match(html, /id="formats-Linux" tabindex="-1"><dt>Linux<\/dt><dd>VST3 \/ Standalone<\/dd>/)
   assert.match(html, /noindex/)
@@ -49,6 +67,7 @@ test('each preview installer links to its own platform formats with an OS mark a
 
 test('an approved HTTPS link replaces just that platform destination and escapes its URL', () => {
   const html = withRelease(page, { ...preview, downloads: { Windows: 'https://example.org/a?x=1&z=2' } })
+  assert.match(html, /href="#download" draggable="false">Download<\/a>/)
   assert.match(html, /Download Anamorph for Windows" href="https:\/\/example.org\/a\?x=1&amp;z=2"/)
   assert.deepEqual([...html.matchAll(/href="#formats-(\w+)"/g)].map(m => m[1]), ['macOS', 'Linux'])
   for (const bad of ['http://example.org', 'https://user:secret@example.org', 'javascript:void(0)', '']) {
@@ -70,13 +89,18 @@ test('all installers use ordinary navigation in a fixed order and retain approve
 })
 
 test('the image switch requires both approved captures', () => {
-  const simple = { src: '/src/approved/simple.png', alt: 'Simple view' } as const
-  const advanced = { src: '/src/approved/advanced.png', alt: 'Advanced view' } as const
+  const simple = { src: '/src/approved/simple.png', width: 1480, height: 740, alt: 'Simple view' } as const
+  const advanced = { src: '/src/approved/advanced.png', width: 1720, height: 1120, alt: 'Advanced view' } as const
   const single = withRelease(page, { ...preview, captures: { simple } })
   assert.match(single, /alt="Simple view"/)
   assert.doesNotMatch(single, /type="radio" name="view"/)
   const both = withRelease(page, { ...preview, captures: { simple, advanced } })
   assert.equal(both.match(/type="radio" name="view"/g)?.length, 2)
   assert.equal(both.match(/<img src="\/src\/approved\/(simple|advanced)\.png"/g)?.length, 2)
+  assert.match(both, /simple\.png" width="1480" height="740" loading="lazy"/)
+  assert.match(both, /advanced\.png" width="1720" height="1120" loading="lazy"/)
   assert.throws(() => withRelease(page, { ...preview, captures: { simple: { ...simple, alt: ' ' } } }))
+  for (const size of [{ width: 0 }, { height: -1 }, { width: 2.5 }, { height: NaN }]) {
+    assert.throws(() => withRelease(page, { ...preview, captures: { simple: { ...simple, ...size } } }))
+  }
 })

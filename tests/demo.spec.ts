@@ -760,6 +760,28 @@ test('wheel input over a displaced readout stays on its split until the pointer 
   await expect(first).toHaveAttribute('aria-valuenow', '49.39')
 })
 
+async function doubleTapFrequency(page: Page, x: number, y: number) {
+  // Queue both native taps before waiting for the driver. A round trip or
+  // paint between releases can exceed the real 350 ms gesture window.
+  const observed = await page.locator('.plot').evaluateHandle(plot => {
+    const events: { type: string, time: number, bands: number }[] = []
+    const done = new AbortController()
+    function record(event: Event) {
+      if (!(event instanceof PointerEvent && event.isTrusted && event.isPrimary && event.pointerType === 'touch')) return
+      events.push({ type: event.type, time: event.timeStamp, bands: plot.querySelectorAll('.width').length })
+      if (events.length === 4) done.abort()
+    }
+    for (const type of ['pointerdown', 'pointerup']) plot.addEventListener(type, record, { signal: done.signal })
+    return events
+  })
+  await Promise.all([page.touchscreen.tap(x, y), page.touchscreen.tap(x, y)])
+  const events = await observed.jsonValue()
+  await observed.dispose()
+  expect(events.map(e => e.type)).toEqual(['pointerdown', 'pointerup', 'pointerdown', 'pointerup'])
+  expect(events.map(e => e.bands)).toEqual([4, 4, 4, 4])
+  expect(events[3].time - events[1].time, 'Double-tap interval in ms').toBeLessThan(350)
+}
+
 test('pushed endpoint labels stay legible and open the right split on touch', async ({ browser, baseURL }) => {
   const page = await browser.newPage({
     baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'reduce',
@@ -785,8 +807,7 @@ test('pushed endpoint labels stay legible and open the right split on touch', as
       expect(Math.abs(center - (right ? box.width - 20 : 20))).toBeLessThan(1)
       const x = box.x + (right ? box.width - 29 : 29)
       const y = box.y + box.height - 15
-      await page.touchscreen.tap(x, y)
-      await page.touchscreen.tap(x, y)
+      await doubleTapFrequency(page, x, y)
       await expect(input).toHaveValue(right ? '20.00k' : '20')
       await input.press('Escape')
       await expect(splits).toHaveCount(3)
@@ -824,11 +845,7 @@ for (const device of ['mouse', 'touch']) test(`packed lines and readouts open by
       const open = async (x: number, i: number) => {
         const y = box.y + box.height - 15
         if (device === 'mouse') await page.mouse.dblclick(x, y)
-        else {
-          await page.touchscreen.tap(x, y)
-          await settle(page)
-          await page.touchscreen.tap(x, y)
-        }
+        else await doubleTapFrequency(page, x, y)
         await expect(input).toHaveValue(expected[i])
         await input.press('Escape')
         expect(await values()).toEqual(original)
@@ -866,9 +883,7 @@ test('a double tap at the top of the frequency label opens the editor without de
     const pin = (await page.locator('.split').nth(1).boundingBox())!
     const x = pin.x + pin.width / 2 + 10
     const y = box.y + box.height - 20.5
-    await page.touchscreen.tap(x, y)
-    expect(await page.locator('.width').count()).toBe(4)
-    await page.touchscreen.tap(x, y)
+    await doubleTapFrequency(page, x, y)
     await expect(page.locator('.frequency')).toBeVisible()
     await expect(page.locator('.frequency')).toHaveValue('800')
     await expect(page.locator('.frequency')).toHaveCSS('user-select', 'text')

@@ -59,11 +59,14 @@ function productViews(captures: Release['captures']) {
     if (!capture.alt.trim() || !/^\/src\/approved\/[\w.-]+\.(png|webp|avif|jpe?g)$/i.test(capture.src)) {
       throw new Error('Each approved view needs a local capture and descriptive alt text.')
     }
+    if (![capture.width, capture.height].every(n => Number.isSafeInteger(n) && n > 0)) {
+      throw new Error('Each approved view needs its width and height in pixels.')
+    }
     const label = key === 'simple' ? 'Simple' : 'Advanced'
     const src = escape(capture.src)
     return [{
       button: `<label><input type="radio" name="view" value="${key}" ${key === 'simple' ? 'checked' : ''}>${label}</label>`,
-      image: `<a class="${key}" href="${src}" aria-label="Inspect the ${label} view at full size" draggable="false"><img src="${src}" loading="lazy" alt="${escape(capture.alt)}" draggable="false"></a>`,
+      image: `<a class="${key}" href="${src}" aria-label="Inspect the ${label} view at full size" draggable="false"><img src="${src}" width="${capture.width}" height="${capture.height}" loading="lazy" alt="${escape(capture.alt)}" draggable="false"></a>`,
     }]
   })
   if (!images.length) return ''
@@ -76,6 +79,7 @@ function productViews(captures: Release['captures']) {
 // Insert confirmed material into the HTML before Vite resolves assets.
 // All links and any approved images also work without client-side JS.
 export function withRelease(html: string, data: Release) {
+  const canonical = data.canonical ? `<link rel="canonical" href="${destination(data.canonical)}">` : ''
   const version = data.version ? `<span>${escape(data.version)}</span>` : ''
   const links = Object.entries(data.links).map(([label, href]) => link(label, href)).join('')
   const formats = data.formats.map(({ system, formats }) =>
@@ -83,6 +87,7 @@ export function withRelease(html: string, data: Release) {
   const options = presets.map((name, i) =>
     `<option value="${i}"${i === initialPreset ? ' selected' : ''}>${name}</option>`)
   return html
+    .replace('<!-- canonical -->', () => canonical)
     .replace('<!-- bands-player -->', () => transport('multiband'))
     .replace('<!-- scope-player -->', () => transport('vectorscope'))
     .replace('<!-- compare-player -->', () => transport('comparison'))
