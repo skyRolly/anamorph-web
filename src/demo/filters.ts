@@ -1,4 +1,5 @@
 import { clamp, type BandSettings } from './bands.ts'
+import type { advanced } from './advanced.ts'
 
 // A fourth-order Linkwitz–Riley split is two cascaded Butterworth sections.
 // Web Audio uses dB for low/high-pass Q, but a linear Q for the all-pass.
@@ -81,7 +82,8 @@ function glide(poles: AudioParam[], target: number, now: number) {
   easeTo(target)
 }
 
-export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandSettings) {
+export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandSettings,
+  profile: ReturnType<typeof advanced>, reference?: AudioNode) {
   const poles = state.splits.map(() => [] as AudioParam[])
   const targets = state.splits.slice()
   let last = state
@@ -93,12 +95,16 @@ export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandS
     node.connect(g)
     return g
   }
-  function section(node: AudioNode, i: number, type: BiquadFilterType) {
+  function filter(node: AudioNode, type: BiquadFilterType) {
     const f = ctx.createBiquadFilter()
     f.type = type
     f.Q.value = type === 'allpass' ? butterworth : 20 * Math.log10(butterworth)
-    poles[i].push(f.frequency)
     node.connect(f)
+    return f
+  }
+  function section(node: AudioNode, i: number, type: BiquadFilterType) {
+    const f = filter(node, type)
+    poles[i].push(f.frequency)
     return f
   }
   const branch = (input: AudioNode, i: number, type: 'lowpass' | 'highpass') =>
@@ -124,8 +130,7 @@ export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandS
     return sum
   }
 
-  const input = ctx.createGain()
-  source.connect(input)
+  const input = reference ? gain(source, .9) : source
   const channels = ctx.createChannelSplitter(2)
   input.connect(channels)
   const left = ctx.createGain(), right = ctx.createGain()
@@ -134,8 +139,8 @@ export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandS
   const mid = gain(left, .5), side = gain(left, .5)
   right.connect(mid)
   gain(right, -1).connect(side)
-  let aligned: AudioNode = mid
-  for (let i = 0; i < poles.length; i++) aligned = section(aligned, i, 'allpass')
+  const align = (node: AudioNode) => poles.reduce<AudioNode>((x, _, i) => section(x, i, 'allpass'), node)
+  const aligned = align(mid)
   const widened = split(side, widths)
   const stereo = ctx.createChannelMerger(2)
   aligned.connect(stereo, 0, 0)
@@ -143,12 +148,37 @@ export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandS
   widened.connect(stereo, 0, 0)
   gain(widened, -1).connect(stereo, 0, 1)
 
-  // Solo monitors the processed stereo pair, downstream of Width.
-  const processed = gain(stereo), dry = gain(input)
-  const output = ctx.createGain()
-  processed.connect(output)
-  dry.connect(output)
-  split(stereo, solos).connect(output)
+  // Vocal Air: only the wet signal gets per-band Width. Phase-match the
+  // original signal to the moving crossovers before mixing it back in.
+  const processed = gain(stereo), direct = gain(input)
+  if (reference) {
+    const dry = gain(reference, profile.dry)
+    align(dry).connect(processed)
+    dry.connect(direct)
+  }
+  const mix = gain(processed)
+  direct.connect(mix)
+
+  // Advanced applies Mono Maker after Mix, even with Multiband off. Sum
+  // the LR4 lows to mono and keep the high pair stereo, as in MonoMaker.cpp.
+  function monoMaker(node: AudioNode, hz: number) {
+    function pair(type: 'lowpass' | 'highpass') {
+      const first = filter(node, type), second = filter(first, type)
+      first.frequency.value = second.frequency.value = hz
+      return second
+    }
+    const low = gain(pair('lowpass'))
+    low.channelCount = 1
+    low.channelCountMode = 'explicit'
+    const full = gain(pair('highpass'))
+    low.connect(full)
+    return full
+  }
+  const final = profile.cutoff ? monoMaker(mix, profile.cutoff) : mix
+  const pass = gain(final)
+  const output = gain(pass, profile.trim)
+  // Solo monitors the final signal. Its filter bank never applies Width.
+  split(final, solos).connect(output)
 
   function update(settings: BandSettings, immediate = false) {
     const now = ctx.currentTime
@@ -179,8 +209,9 @@ export function crossover(ctx: BaseAudioContext, source: AudioNode, state: BandS
     if (!immediate && settings.enabled === previous.enabled && settings.solo === previous.solo
       && settings.widths.every((w, i) => w === previous.widths[i])) return
     const mask = settings.enabled ? settings.solo : 0
-    set(dry.gain, settings.enabled ? 0 : 1)
-    set(processed.gain, settings.enabled && !mask ? 1 : 0)
+    set(direct.gain, settings.enabled ? 0 : 1)
+    set(processed.gain, settings.enabled ? 1 : 0)
+    set(pass.gain, mask ? 0 : 1)
     widths.forEach((level, i) => set(level, settings.widths[i], .02))
     solos.forEach((level, i) => set(level, mask & (1 << i) ? 1 : 0))
   }

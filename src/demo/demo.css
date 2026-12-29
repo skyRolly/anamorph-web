@@ -3,12 +3,30 @@
   font-size: 0.9375rem;
   line-height: 1.4;
 }
-.demo [role="status"]:not(:empty) {
-  display: block;
-  margin-top: 0.75rem;
+.demo-retry, .demo-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.875rem;
   font-size: 0.875rem;
-  color: #e4b69a;
+  color: #9db5c8;
 }
+.demo-retry { margin-top: 1rem }
+.demo-retry button { color: var(--ice); text-decoration: underline; text-underline-offset: 0.24em }
+.demo-info { order: 4; flex-basis: 100% }
+[data-demo="bands"] .demo-info { flex-basis: auto }
+.demo-info span:empty { position: absolute }
+.demo-info button {
+  gap: 0.5rem;
+  color: var(--side);
+  border-radius: 2rem;
+  border: 1px solid #287773;
+  background: #0c272b;
+  padding-inline: 0.875rem;
+}
+.demo-info button::after { content: '×'; font-size: 1rem }
+[data-demo="bands"] .demo-info button { color: #ffa299; border-color: #ad5e57; background: #2e1c1a }
+.demo:not([aria-busy=true]) [role="status"] { color: #e4b69a }
 [data-demo="bands"] { max-width: 56.75rem }
 .multiband {
   padding: 0 2px 2px;
@@ -139,6 +157,7 @@
   border-width: 0 3px;
 }
 .play.waiting { border-style: dashed }
+.play.pending::before { width: 11px; height: 11px; background: currentColor; border: none; border-radius: 2px }
 .choice {
   position: relative;
   min-width: 0;

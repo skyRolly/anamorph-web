@@ -478,5 +478,10 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
     view.sweep = true
     syncControls()
   }
-  return { view, resize, cancel, loadPreset, settings: () => sound }
+  function clearSolo() {
+    model.solo = 0
+    release()
+    changed()
+  }
+  return { view, resize, cancel, loadPreset, clearSolo, settings: () => sound }
 }
