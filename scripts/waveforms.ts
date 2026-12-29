@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { duration, guard, sources, stride } from '../src/demo/catalog.ts'
+import { duration, guard, presets, sources, stride } from '../src/demo/catalog.ts'
+import { loopFrames } from '../src/demo/mp3.ts'
 
 const rate = 48000
 const frames = Math.round(duration * rate)
@@ -42,9 +43,19 @@ function envelope(path: string) {
 }
 
 const peaks: Record<string, string> = {}, hashes: Record<string, string> = {}
+const ranges: Record<string, { size: number, clips: string[] }> = {}
 for (const key of Object.keys(sources)) {
   const path = 'src/demo/audio/' + key + '.mp3'
   peaks[key] = envelope(path)
-  hashes[key] = createHash('sha256').update(readFileSync(path)).digest('hex')
+  const bytes = Uint8Array.from(readFileSync(path)).buffer
+  hashes[key] = createHash('sha256').update(new Uint8Array(bytes)).digest('hex')
+  // Inclusive byte ranges for Bypass, then each preset. VBR offsets cannot
+  // be inferred from time without downloading the intervening MP3 frames.
+  const clips = Array.from({ length: presets.length + 1 }, (_, i) => {
+    const clip = loopFrames(bytes, i - 1)
+    assert(clip, 'Expected a guarded MP3 loop in ' + path)
+    return clip.offset + '-' + (clip.offset + clip.bytes.byteLength - 1)
+  })
+  ranges[key] = { size: bytes.byteLength, clips }
 }
-writeFileSync('src/demo/waveforms.json', JSON.stringify({ frames, windowSize, hashes, peaks }, null, 2) + '\n')
+writeFileSync('src/demo/waveforms.json', JSON.stringify({ frames, windowSize, hashes, ranges, peaks }, null, 2) + '\n')

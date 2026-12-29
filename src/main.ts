@@ -201,24 +201,72 @@ for (const link of document.querySelectorAll('.jump')) {
 }
 
 disclosures(still)
+const features = select('#features')
 const demoRows = document.querySelectorAll<HTMLDetailsElement>('details:has([data-demo])')
 const demos = () => import('./demo/index.ts')
+const canPlay = !!(window.AudioContext && window.OfflineAudioContext && window.ResizeObserver &&
+  window.IntersectionObserver && features.querySelector<HTMLCanvasElement>('.plot canvas')?.getContext('2d'))
+if (canPlay) features.classList.add('demos-pending')
 
 // Warm the module and audio after the initial page has loaded. Keep the
 // controls unmounted until a disclosure opens and respect explicit data saving.
+let preloadPending = false
+function warmAudio(module: Awaited<ReturnType<typeof demos>>) {
+  if (!preloadPending) return
+  preloadPending = false
+  void module.preloadAudio().catch(() => {})
+}
 window.addEventListener('load', () => {
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
-  if (!demoRows.length || connection?.saveData || !window.AudioContext || !window.OfflineAudioContext ||
-    !window.ResizeObserver || !window.IntersectionObserver) return
-  demos().then(module => module.preloadAudio()).catch(() => {})
+  if (!demoRows.length || connection?.saveData || !canPlay) return
+  preloadPending = true
+  demos().then(warmAudio).catch(() => {})
 }, { once: true })
 
-function loadDemos() {
-  if (![...demoRows].some(row => row.open)) return
-  for (const row of demoRows) row.removeEventListener('toggle', loadDemos)
-  demos().then(module => module.mount(still)).catch(error => {
-    console.warn('The audio demonstrations could not be loaded.', error)
-  })
+// One import serves all three rows. A failed request must not consume their
+// toggle listeners, even when the prefetch also failed.
+let mounting = false
+const notices = new Map<HTMLDetailsElement, HTMLElement>()
+async function loadDemos() {
+  if (mounting || ![...demoRows].some(row => row.open)) return
+  mounting = true
+  for (const notice of notices.values()) notice.querySelector('button')!.textContent = 'Retrying…'
+  try {
+    const module = await demos()
+    warmAudio(module)
+    module.mount(still)
+    features.classList.remove('demos-pending')
+    for (const row of demoRows) row.removeEventListener('toggle', loadDemos)
+    for (const [row, notice] of notices) {
+      if (row.open && notice.contains(document.activeElement)) {
+        row.querySelector<HTMLButtonElement>('.play')?.focus({ preventScroll: true })
+      }
+      notice.remove()
+    }
+    notices.clear()
+  } catch {
+    for (const row of demoRows) {
+      let notice = notices.get(row)
+      if (!notice) {
+        notice = document.createElement('div')
+        notice.className = 'demo-retry'
+        const message = document.createElement('span')
+        message.setAttribute('role', 'status')
+        const retry = document.createElement('button')
+        retry.type = 'button'
+        retry.textContent = 'Retry'
+        retry.addEventListener('click', loadDemos)
+        notice.append(message, retry)
+        row.querySelector('[data-demo]')!.before(notice)
+        message.textContent = 'Audio unavailable.'
+        notices.set(row, notice)
+      } else {
+        notice.querySelector('button')!.textContent = 'Retry'
+      }
+    }
+  } finally {
+    mounting = false
+  }
 }
 for (const row of demoRows) row.addEventListener('toggle', loadDemos)
 loadDemos()

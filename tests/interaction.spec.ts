@@ -167,9 +167,17 @@ test('reversing a disclosure mid-flight, rewrapping and rapid bulk input leave i
   const row = page.locator('.measure > details').first()
   const summary = row.locator('summary')
   await summary.focus()
+  // Hold the actual opening animation midway before a slow browser round trip
+  // can let it finish. The next key still has to reverse it from this height.
+  await summary.evaluate(el => el.addEventListener('click', () => {
+    const opening = el.nextElementSibling!.getAnimations()[0]
+    opening.pause()
+    opening.currentTime = 125
+  }, { once: true }))
   await summary.press('Enter')
   const panel = row.locator('.panel')
   expect(await panel.evaluate(el => el.getAnimations().some(a => a.effect?.getTiming().duration === 250))).toBe(true)
+  expect(await panel.evaluate(el => el.clientHeight > 0 && el.clientHeight < el.scrollHeight)).toBe(true)
   for (const key of ['Enter', 'Space', 'Space', 'Enter']) await page.keyboard.press(key)
   await page.setViewportSize({ width: 390, height: 844 })
   await settledPanels(page)

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
+import { advanced } from '../src/demo/advanced.ts'
 import { Meters, Spectrum } from '../src/demo/analysis.ts'
-import { Bands, formatHz, frequency, parseHz, widthY, xAt } from '../src/demo/bands.ts'
+import { Bands, edited, formatHz, frequency, parseHz, widthY, xAt } from '../src/demo/bands.ts'
 import { analysisSize, duration, guard, loopStart, presets, sources } from '../src/demo/catalog.ts'
 import { wheelDelta } from '../src/demo/editor.ts'
 import { crossover } from '../src/demo/filters.ts'
@@ -301,6 +302,24 @@ test('each factory preset restores its own four bands and clears both forms of s
   }
 })
 
+test('Advanced presets use the native Mono Maker and Mix settings, independent of Solo', () => {
+  const b = new Bands()
+  const cutoffs = [0, 0, 120, 0, 0, 150, 200, 0, 90, 130]
+  for (const [i, name] of presets.entries()) {
+    b.loadPreset(i)
+    b.solo = 1
+    assert.equal(edited(b.settings(), i), false)
+    b.setWidth(1, .2)
+    assert.equal(edited(b.settings(), i), true)
+    for (const key of Object.keys(sources)) {
+      const { cutoff, dry, trim } = advanced(key, i)
+      assert.equal(cutoff ?? 0, cutoffs[i], name)
+      assert.equal(dry > 0, name === 'Vocal Air', name)
+      assert.ok(trim > 0 && Number.isFinite(trim))
+    }
+  }
+})
+
 test('frequency labels take priority only at the edge of a touch removal target', () => {
   const b = new Bands()
   for (const height of [144, 158]) {
@@ -395,7 +414,7 @@ test('all crossover poles share a speed-limited path in both sweep directions', 
     },
   } as unknown as BaseAudioContext
   const settings = (hz: number) => ({ enabled: true, solo: 0, splits: [hz], widths: [1, 1] })
-  const bank = crossover(ctx, ctx.createGain(), settings(900))
+  const bank = crossover(ctx, ctx.createGain(), settings(900), advanced('mix', 0))
   for (const [from, to] of [
     [900, 350], [350, 900], [400, 240], [240, 400],
     [4000, 1450], // Entirely on the one-pole curve.
@@ -495,11 +514,15 @@ test('the waveform data covers every current MP3 and the entire dry loop', () =>
 })
 
 test('every shipped loop has a complete, guarded MP3 excerpt and truncated files fall back', () => {
-  for (const key of Object.keys(sources)) {
+  for (const key of Object.keys(sources) as (keyof typeof sources)[]) {
     const bytes = Uint8Array.from(readFileSync('src/demo/audio/' + key + '.mp3')).buffer
+    const { size, clips } = waveforms.ranges[key]
+    assert.equal(size, bytes.byteLength)
+    assert.equal(clips.length, presets.length + 1)
     for (let i = -1; i < presets.length; i++) {
       const clip = loopFrames(bytes, i)
       assert.ok(clip, key + ' slot ' + i)
+      assert.equal(clips[i + 1], clip.offset + '-' + (clip.offset + clip.bytes.byteLength - 1))
       assert.ok(clip.bytes.byteLength < bytes.byteLength / 8)
       assert.ok(clip.start >= .12 && clip.start + duration < clip.length / 48000)
       assert.equal(clip.length % 1152, 0)

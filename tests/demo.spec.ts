@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { xAt } from '../src/demo/bands.ts'
 import { duration, initialPreset, loopStart, presets, sources, stride } from '../src/demo/catalog.ts'
+import { listen, type Start } from './audio.ts'
 import { settle } from './browser.ts'
 
 async function reveal(page: Page, demo: 'bands' | 'scope' | 'compare' | 'all' = 'all') {
@@ -274,51 +275,6 @@ test('keyboard editing, single-band operation, bypass and focus survive topology
   await split.press('0')
   await expect(split).toHaveAttribute('aria-valuenow', '180')
 })
-// Listen to the actual post-fader output. A button changing to "Pause" is
-// insufficient to prove that the browser clock advanced or that sound arrived.
-type Start = { when: number, offset: number, loop: boolean, from: number, to: number, length: number }
-type Monitor = { starts: Start[], ramps: number, peak: number, time: number, state: string }
-
-async function listen(page: Page) {
-  await page.addInitScript(() => {
-    const starts: Start[] = []
-    let ramps = 0
-    for (const key of ['setTargetAtTime', 'exponentialRampToValueAtTime'] as const) {
-      Reflect.set(AudioParam.prototype, key, new Proxy(AudioParam.prototype[key], {
-        apply(fn, param, args) {
-          ramps++
-          return Reflect.apply(fn, param, args)
-        },
-      }))
-    }
-    let tap: AnalyserNode | undefined
-    AudioNode.prototype.connect = new Proxy(AudioNode.prototype.connect, {
-      apply(fn, node, args) {
-        const result = Reflect.apply(fn, node, args)
-        if (args[0] instanceof AudioDestinationNode) {
-          tap = node.context.createAnalyser()
-          Reflect.apply(fn, node, [tap])
-        }
-        return result
-      },
-    })
-    AudioBufferSourceNode.prototype.start = new Proxy(AudioBufferSourceNode.prototype.start, {
-      apply(fn, source, args) {
-        const [when, offset] = args
-        starts.push({ when, offset, loop: source.loop, from: source.loopStart, to: source.loopEnd, length: source.buffer.duration })
-        return Reflect.apply(fn, source, args)
-      },
-    })
-    Object.defineProperty(window, 'audioProbe', {
-      get() {
-        const samples = new Float32Array(2048)
-        tap?.getFloatTimeDomainData(samples)
-        return { starts, ramps, peak: Math.max(...samples), time: tap?.context.currentTime, state: tap?.context.state }
-      },
-    })
-  })
-  return () => page.evaluate(() => Reflect.get(window, 'audioProbe') as Monitor)
-}
 
 test.describe('Demo audio session', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
@@ -525,7 +481,13 @@ test('editing the shared band stage preserves each preset, bypass and transport 
     const count = (await read()).starts.length
     await selection.selectOption(String(i))
     const start = await read()
-    expect(start.starts).toHaveLength(count + 1)
+    expect(start.starts).toHaveLength(count + (name === 'Vocal Air' ? 2 : 1))
+    if (name === 'Vocal Air') {
+      const [reference, wet] = start.starts.slice(-2)
+      expect(reference.from).toBeCloseTo(loopStart(-1, wet.length), 4)
+      expect(reference.when).toBe(wet.when)
+      expect(reference.offset - reference.from).toBeCloseTo(wet.offset - wet.from, 5)
+    }
     await expect(split).toHaveAttribute('aria-valuenow', '800')
     await expect(width).toHaveAttribute('aria-valuenow', name === 'Wide Master' ? '90' : '100')
     await width.press('ArrowUp')
@@ -1017,7 +979,7 @@ test('preloaded sources play offline with 11 non-silent, aligned stereo loops ea
     })
     AudioBufferSourceNode.prototype.start = new Proxy(AudioBufferSourceNode.prototype.start, {
       apply(fn, node, args) {
-        Reflect.set(window, 'heardLoop', { audio: node.buffer, start: node.loopStart })
+        if (node.context instanceof AudioContext) Reflect.set(window, 'heardLoop', { audio: node.buffer, start: node.loopStart })
         return Reflect.apply(fn, node, args)
       },
     })
@@ -1253,7 +1215,9 @@ test('selection shares pending downloads, skips the queue and keeps the audio cl
   const blocked = new Promise<void>(resolve => { release = resolve })
   await page.route('**/*.mp3', async route => {
     const key = route.request().url().split('/').at(-1)!.split('-')[0]
-    requests.push(key)
+    // An explicit play may also ask for a small byte range. Only the
+    // shared complete downloads occupy slots in the preload queue.
+    if (!route.request().headers().range) requests.push(key)
     if (key !== 'mix' && key !== 'lead') await blocked
     await route.continue()
   })
@@ -1309,6 +1273,7 @@ test('seeking during a pending source change keeps the outgoing audio and moves 
       slider.value = '4'
       slider.dispatchEvent(new Event('input', { bubbles: true }))
     })
+    await expect(demo.getByRole('status')).toHaveText('Loading Drums… Playing Full Mix · Wide Master')
     const { starts, time } = await probe()
     expect(starts).toHaveLength(2)
     const resumed = starts[1]
@@ -1406,7 +1371,7 @@ test('Play, Bypass and source changes work before the full bank is decoded', asy
   await source.selectOption('bass')
   await page.locator('[data-demo=compare] .play').click()
   await expect.poll(async () => (await probe()).starts.length).toBe(3)
-  await expect(page.locator('.play.playing:not(.waiting)')).toHaveCount(3)
+  await expect(page.locator('.play.playing:not(.pending)')).toHaveCount(3)
   await expect(page.locator('[data-demo][aria-busy=true]')).toHaveCount(3)
   await page.evaluate(() => Reflect.get(window, 'releaseBank')())
   await expect(page.locator('[data-demo][aria-busy=false]')).toHaveCount(3, { timeout: 15_000 })
@@ -1479,10 +1444,10 @@ async function offlineOutput(page: Page, frames: number) {
   }, frames)
 }
 
-async function prepareSignal(page: Page, frames: number, tone?: number) {
+async function prepareSignal(page: Page, frames: number, tone?: number, preset = 0) {
   await offlineOutput(page, frames)
   const length = (presets.length + 1) * stride
-  await page.addInitScript(({ start, length, frames, tone }) => {
+  await page.addInitScript(({ start, dry, length, frames, tone }) => {
     let bank: AudioBuffer | undefined
     OfflineAudioContext.prototype.decodeAudioData = async function () {
       if (bank) return bank
@@ -1494,14 +1459,18 @@ async function prepareSignal(page: Page, frames: number, tone?: number) {
       } else {
         // Put a full-scale left impulse after the 16 ms voice fade.
         bank.getChannelData(0)[offset + 2048] = 1
+        // Put the dry reference on the other channel to isolate a parallel mix.
+        bank.getChannelData(1)[Math.round(dry * 48000) + 2048] = 1
       }
       return bank
     }
-  }, { start: loopStart(initialPreset, length), length, frames, tone })
+  }, { start: loopStart(preset, length), dry: loopStart(-1, length), length, frames, tone })
 }
 
 async function setSplits(page: Page, splits: number[]) {
   await reveal(page, 'bands')
+  // Isolate the crossover from Wide Master's additional 90 Hz Mono Maker.
+  await page.locator('.scope-preset').selectOption('0', { force: true })
   const split = page.locator('.split')
   for (let i = 2; i >= splits.length; i--) await split.nth(i).press('Delete')
   for (const [i, hz] of splits.entries()) {
@@ -1680,3 +1649,50 @@ test('a single 19 kHz split reaches its actual LR4 half-amplitude point at 48 kH
   const { gains } = await impulse(page, [19000], 1)
   expect(gains[0]).toBeCloseTo(.5, 3)
 })
+
+// Measure the actual post-fader impulse response. The Side/Mid ratio
+// removes common gain and phase, so an extra application is observable.
+for (const mode of ['Bass Guard', 'Wide Master', 'Wide Master off', 'Vocal Air']) {
+  test('Advanced signal path for ' + mode, async ({ page }) => {
+    const name = mode.replace(' off', '')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await prepareSignal(page, 16384, undefined, presets.indexOf(name))
+    await reveal(page)
+    await page.locator('.scope-preset').selectOption({ label: name })
+    if (mode.endsWith(' off')) await page.locator('.power').click()
+    if (name === 'Vocal Air') {
+      for (const band of await page.locator('.width').all()) await band.press('Home')
+    }
+    await page.locator('[data-demo=compare] .play').click()
+    const response = await page.evaluate(async frequencies => {
+      const audio = await (Reflect.get(window, 'renderTest') as OfflineAudioContext).startRendering()
+      const l = audio.getChannelData(0), r = audio.getChannelData(1)
+      return frequencies.map(hz => {
+        const w = 2 * Math.PI * hz / audio.sampleRate
+        let m = 0, n = 0, s = 0, t = 0
+        for (let i = 0; i < l.length; i++) {
+          m += (l[i] + r[i]) * Math.cos(w * i)
+          n += (l[i] + r[i]) * Math.sin(w * i)
+          s += (l[i] - r[i]) * Math.cos(w * i)
+          t += (l[i] - r[i]) * Math.sin(w * i)
+        }
+        return { hz, mid: Math.hypot(m, n) * 2, side: (s * m + t * n) / (m * m + n * n), phase: (s * n - t * m) / (m * m + n * n) }
+      })
+    }, [55, 90, 180, 200, 800, 3000, 12000])
+    for (const { hz, mid, side, phase } of response) {
+      expect(phase).toBeCloseTo(0, 3)
+      if (name === 'Vocal Air') {
+        // With wet Width at zero only the phase-aligned dry right impulse
+        // contributes Side. Its gain compensates the separate stem trims.
+        const dry = .1 * 1.48415
+        expect(mid).toBeCloseTo((.9 + dry) * .97678, 3)
+        expect(side).toBeCloseTo(-dry / (.9 + dry), 3)
+      } else {
+        const high = (cutoff: number) => 1 / (1 + (Math.tan(Math.PI * cutoff / 48000) / Math.tan(Math.PI * hz / 48000)) ** 4)
+        const width = mode === 'Wide Master' ? .9 + .1 * high(180) + .25 * high(180) * high(800) * high(3000) : 1
+        expect(mid).toBeCloseTo(name === 'Bass Guard' ? 1.0749 : 1.0175, 3)
+        expect(side).toBeCloseTo(width * high(name === 'Bass Guard' ? 200 : 90), 3)
+      }
+    }
+  })
+}

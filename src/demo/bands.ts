@@ -90,6 +90,12 @@ export interface BandSettings {
   enabled: boolean
 }
 
+export function edited(settings: BandSettings, preset: number) {
+  return settings.splits.length !== defaults.length ||
+    defaults.some((hz, i) => hz !== settings.splits[i]) ||
+    factoryWidths(preset).some((width, i) => width !== settings.widths[i])
+}
+
 export interface Point { x: number, y: number }
 export interface Control {
   kind: 'split' | 'width' | 'solo' | 'remove' | 'add' | 'empty'

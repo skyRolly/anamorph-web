@@ -1,12 +1,41 @@
-import { analysisSize, duration, loopStart, presets, sources } from './catalog.ts'
-import { loopFrames, windowStart } from './mp3.ts'
+import { mixesDry } from './advanced.ts'
+import type { BandSettings } from './bands.ts'
+import { duration, loopStart, presets, sources } from './catalog.ts'
+import { frameWindow, loopFrames, windowStart } from './mp3.ts'
 import type { Stereo } from './player.ts'
+import { type Clip, type Loop, windowSignal } from './signal.ts'
+import waveforms from './waveforms.json'
 
 const urls = import.meta.glob<string>('./audio/*.mp3', { query: '?url', import: 'default', eager: true })
 const files = new Map<string, Promise<ArrayBuffer> | ArrayBuffer | null>()
+// A/B can revisit a loop before its full download finishes. Keep only
+// encoded frames, released as soon as the shared request settles.
+const fragments = new Map<string, Map<number, ArrayBuffer>>()
+const wholeOnly = new Set<string>()
+export const warmWait = 400
+let warmingSince: number | undefined
 
-export function downloaded(source: string) {
-  return files.get(source) instanceof ArrayBuffer
+export function preferExcerpt(source: string) {
+  return !files.has(source) && warmingSince !== undefined && performance.now() - warmingSince > warmWait
+}
+
+// Grant a transfer a bounded head start. A stalled response must never
+// prevent its fallback (or the rest of the preload queue) from starting.
+export function headStart(task: Promise<unknown>, ms: number) {
+  return new Promise<void>(resolve => {
+    const timer = setTimeout(resolve, ms)
+    function done() { clearTimeout(timer); resolve() }
+    task.then(done, done)
+  })
+}
+
+function cachedParts(source: string, preset: number) {
+  const parts = fragments.get(source)
+  if (parts?.has(preset) && (!mixesDry(preset) || parts.has(-1))) return parts
+}
+
+export function buffered(source: string, preset: number) {
+  return files.get(source) instanceof ArrayBuffer || !!cachedParts(source, preset)
 }
 
 // Keep the compressed bytes for this page, including requests still in flight.
@@ -25,13 +54,17 @@ async function audioFile(source: string, priority: 'low' | 'high') {
   }).catch(error => {
     files.set(source, null)
     throw error
-  })
+  }).finally(() => fragments.delete(source))
   files.set(source, request)
   return request
 }
 
 export async function preloadAudio() {
-  const queue = Object.keys(sources)
+  // Give Full Mix first use of the connection. A stalled first response
+  // must not prevent the other seven sources from ever warming up.
+  const [first, ...queue] = Object.keys(sources)
+  warmingSince = performance.now()
+  const initial = audioFile(first, 'low').catch(() => {}).finally(() => { warmingSince = undefined })
   async function download() {
     while (queue.length) {
       const source = queue.shift()!
@@ -39,7 +72,7 @@ export async function preloadAudio() {
       await audioFile(source, 'low').catch(() => {})
     }
   }
-  await Promise.all([download(), download()])
+  await Promise.all([initial.then(download), headStart(initial, 8000).then(download)])
 }
 
 let decoder: OfflineAudioContext | undefined
@@ -50,45 +83,90 @@ function decode(bytes: ArrayBuffer) {
   return decoder.decodeAudioData(bytes)
 }
 
-export interface Loop { buffer: AudioBuffer, start: number }
-
-export async function decodeLoop(source: string, preset: number, selected: () => boolean): Promise<Loop | undefined> {
-  const bytes = await audioFile(source, 'high')
-  if (!selected()) return
-  return excerpt(bytes, preset)
-}
-
-async function excerpt(bytes: ArrayBuffer, preset: number, sample?: number) {
-  const clip = loopFrames(bytes, preset, sample)
-  if (!clip) return
-  const buffer = await decode(clip.bytes)
-  if (buffer.sampleRate === 48000 && buffer.numberOfChannels === 2 && buffer.length === clip.length) {
-    return { buffer, start: clip.start }
+async function decodeClip(bytes: ArrayBuffer, { length, start }: { length: number, start: number }) {
+  const buffer = await decode(bytes)
+  if (buffer.sampleRate === 48000 && buffer.numberOfChannels === 2 && buffer.length === length) {
+    return { buffer, start }
   }
 }
 
-function samples({ buffer, start }: Loop, offset = 0): Stereo {
-  const first = Math.round(start * buffer.sampleRate) + offset
-  const left = new Float32Array(analysisSize), right = new Float32Array(analysisSize)
-  buffer.copyFromChannel(left, 0, first)
-  buffer.copyFromChannel(right, 1, first)
-  return { left, right, rate: buffer.sampleRate }
+async function excerpt(source: string, preset: number,
+  part: (index: number) => Promise<Clip | undefined>): Promise<Loop | undefined> {
+  const blend = mixesDry(preset)
+  const [wet, dry] = await Promise.all([part(preset), blend ? part(-1) : undefined])
+  if (wet && (!blend || dry)) return { source, preset, ...wet, dry }
+}
+
+function localLoop(source: string, preset: number, bytes: ArrayBuffer, sample?: number) {
+  return excerpt(source, preset, async index => {
+    const clip = loopFrames(bytes, index, sample)
+    if (clip) return decodeClip(clip.bytes, clip)
+  })
+}
+
+export async function decodeLoop(source: string, preset: number, selected: () => boolean) {
+  const cached = cachedParts(source, preset)
+  if (cached) {
+    return excerpt(source, preset, index => decodeClip(cached.get(index)!.slice(0), frameWindow(index)))
+  }
+  const bytes = await audioFile(source, 'high')
+  if (selected()) return localLoop(source, preset, bytes)
+}
+
+// The optional cold-start request never replaces the shared complete file.
+// Accept only the exact frame-aligned range, including the reservoir pre-roll.
+export async function streamLoop(source: string, preset: number, signal: AbortSignal) {
+  if (wholeOnly.has(source)) return
+  const { clips, size } = waveforms.ranges[source as keyof typeof waveforms.ranges]
+  const cached = fragments.get(source) ?? new Map<number, ArrayBuffer>()
+  fragments.set(source, cached)
+  return excerpt(source, preset, async index => {
+    const part = cached.get(index)
+    if (part) return decodeClip(part.slice(0), frameWindow(index))
+    const range = clips[index + 1]
+    const response = await fetch(urls['./audio/' + source + '.mp3'], {
+      headers: { Range: 'bytes=' + range }, cache: 'no-store', priority: 'high', signal,
+    })
+    if (response.status !== 206 || response.headers.get('Content-Range') !== 'bytes ' + range + '/' + size) {
+      if (response.ok || response.status === 416) wholeOnly.add(source)
+      await response.body?.cancel()
+      return
+    }
+    const bytes = await response.arrayBuffer()
+    const [from, to] = range.split('-').map(Number)
+    if (signal.aborted || bytes.byteLength !== to - from + 1) return
+    const clip = await decodeClip(bytes.slice(0), frameWindow(index))
+    if (clip && !signal.aborted) cached.set(index, bytes)
+    return clip
+  })
 }
 
 // One stereo window per downloaded source at the current preset and position.
 // Keep only the 64 KiB of samples, never the decoded excerpts or extra banks.
 let paused: ReturnType<typeof analysisWindows> | undefined
 
-function analysisWindows(preset: number, sample: number, refresh: () => void, scrubbing: boolean) {
+function analysisWindows(preset: number, sample: number, bands: BandSettings, refresh: () => void, scrubbing: boolean) {
   const signals = new Map<string, Stereo | undefined>()
   let selected: string
-  async function fill(source: string, bytes: ArrayBuffer) {
+  let selectedLoop: Loop | undefined
+  async function fill(source: string, data: ArrayBuffer | Loop) {
     if (paused?.signals !== signals || document.hidden || signals.has(source)) return
-    // Reserve the slot while decoding. A playable loop can still fill it first.
     signals.set(source, undefined)
-    const clip = await excerpt(bytes, preset, sample).catch(() => undefined)
-    if (!clip || paused?.signals !== signals || signals.get(source) || files.get(source) !== bytes) return
-    signals.set(source, samples(clip))
+    const local = data instanceof ArrayBuffer
+    // Let Play or a newer selection in this turn cancel the offline graph
+    // even if the selected bank is already decoded.
+    const clip = await (local ? localLoop(source, preset, data, sample).catch(() => undefined) : data)
+    if (paused?.signals !== signals) return
+    const signal = clip && await windowSignal(clip, bands, sample, local ? 0 : sample).catch(() => undefined)
+    if (paused?.signals !== signals || (local && files.get(source) !== data)) return
+    if (!signal) {
+      signals.delete(source)
+      // The complete loop may have arrived while a decoder was rejecting
+      // the analysis excerpt. Retry once from those already decoded samples.
+      if (local && source === selected && selectedLoop) void fill(source, selectedLoop)
+      return
+    }
+    signals.set(source, signal)
     if (source === selected) refresh()
   }
 
@@ -101,23 +179,26 @@ function analysisWindows(preset: number, sample: number, refresh: () => void, sc
   }
   function select(source: string, loop?: Loop) {
     selected = source
+    selectedLoop = loop
     if (signals.get(source)) return
-    if (loop) signals.set(source, samples(loop, sample))
+    if (loop) void fill(source, loop)
     else {
       const bytes = files.get(source)
       if (bytes instanceof ArrayBuffer) void fill(source, bytes)
     }
   }
   for (const [source, bytes] of files) if (bytes instanceof ArrayBuffer) queue(source, bytes)
-  return { preset, sample, signals, queue, select }
+  return { preset, sample, bands, signals, queue, select }
 }
 
 export function clearWindows() { paused = undefined }
 
-export function pausedSignal(source: string, preset: number, offset: number, loop: Loop | undefined,
+export function pausedSignal(source: string, preset: number, offset: number, loop: Loop | undefined, bands: BandSettings,
   refresh: () => void, scrubbing: boolean) {
   const sample = windowStart(offset)
-  if (paused?.preset !== preset || paused.sample !== sample) paused = analysisWindows(preset, sample, refresh, scrubbing)
+  if (paused?.preset !== preset || paused.sample !== sample || paused.bands !== bands) {
+    paused = analysisWindows(preset, sample, bands, refresh, scrubbing)
+  }
   paused.select(source, loop)
   return paused.signals.get(source)
 }

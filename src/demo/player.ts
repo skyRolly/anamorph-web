@@ -1,6 +1,6 @@
-import { analysisSize, duration, initialPreset, loopStart } from './catalog.ts'
-import { clearWindows, decodeBank, decodeLoop, downloaded, pausedSignal, type Loop } from './audio.ts'
-import { crossover } from './filters.ts'
+import { analysisSize, duration, initialPreset } from './catalog.ts'
+import { buffered, clearWindows, decodeBank, decodeLoop, headStart, pausedSignal, preferExcerpt, streamLoop, warmWait } from './audio.ts'
+import { bankLoop, type Loop, signal } from './signal.ts'
 import type { BandSettings } from './bands.ts'
 
 export type Stereo = { left: Float32Array<ArrayBuffer>, right: Float32Array<ArrayBuffer>, rate: number }
@@ -64,14 +64,9 @@ function monitor(ctx: AudioContext) {
 
 function voice(ctx: AudioContext, loop: Loop, destination: AudioNode,
   offset: number, bands?: BandSettings, previous?: { start?: number, stop(time: number): void }) {
-  const source = ctx.createBufferSource()
-  source.buffer = loop.buffer
-  source.loop = true
-  source.loopStart = loop.start
-  source.loopEnd = source.loopStart + duration
-  const bank = bands && crossover(ctx, source, bands)
+  const graph = signal(ctx, loop, bands)
+  const { source, dry, bank, output } = graph
   const level = ctx.createGain()
-  const output = bank?.output ?? source
   output.connect(level)
   level.connect(destination)
   // Building the filters can span several audio frames. Keep the original loop
@@ -81,9 +76,10 @@ function voice(ctx: AudioContext, loop: Loop, destination: AudioNode,
   previous?.stop(now)
   level.gain.setValueAtTime(0, now)
   level.gain.linearRampToValueAtTime(1, now + .016)
-  source.start(now, source.loopStart + (now - start) % duration)
+  graph.start(now, (now - start) % duration)
   source.onended = () => {
     source.disconnect()
+    dry?.disconnect()
     output.disconnect()
     level.disconnect()
   }
@@ -95,9 +91,12 @@ function voice(ctx: AudioContext, loop: Loop, destination: AudioNode,
       level.gain.setValueAtTime(current, t)
       level.gain.linearRampToValueAtTime(0, t + .016)
       source.stop(t + .017)
+      dry?.stop(t + .017)
     },
   }
 }
+
+interface Cue { preset: number, loop?: Loop, range?: AbortController }
 
 export class Player {
   source = 'mix'
@@ -110,7 +109,8 @@ export class Player {
 
   private signal: Stereo = { left: new Float32Array(analysisSize), right: new Float32Array(analysisSize), rate: 48000 }
   private request = 0
-  private cue?: { preset: number, loop?: Loop }
+  private cue?: Cue
+  private previewTimer?: number
   private ctx?: AudioContext
   private previousSessionType?: string
   private monitor?: ReturnType<typeof monitor>
@@ -133,10 +133,19 @@ export class Player {
 
   get render() { return this.bypass ? -1 : this.preset }
   get sounding() { return !!this.current }
-  get waiting() { return this.loading && !downloaded(this.source) }
+  get waiting() { return this.loading && !this.cue?.loop }
+
+  get output() {
+    const loop = this.current?.loop
+    return {
+      source: loop?.source ?? this.source,
+      preset: loop?.preset ?? this.render,
+      bands: this.current ? this.current.bands : this.bypass ? undefined : this.settings(),
+    }
+  }
 
   private get loop() {
-    return this.buffer ? { buffer: this.buffer, start: loopStart(this.render, this.buffer.duration) } : this.cue?.loop
+    return this.buffer ? bankLoop(this.source, this.render, this.buffer) : this.cue?.loop
   }
 
   async load(source = this.source) {
@@ -146,16 +155,37 @@ export class Player {
     this.error = ''
     this.loading = true
     this.buffer = undefined
-    this.cue = undefined
+    this.cancelRange()
+    // A failed bank can leave a complete range ready to resume. Retry the
+    // bank in parallel without replacing that loop or requesting it again.
+    const loop = this.cue?.loop
+    const retained = loop?.source === source && loop.preset === this.render ? this.cue : undefined
+    // On a slow initial download, an explicit choice can skip ahead of
+    // the queue. Avoid making its own full bank compete with the excerpt.
+    const range = !retained && preferExcerpt(source) ? new AbortController() : undefined
+    const first = range && { preset: this.render, range }
+    this.cue = retained ?? first
     this.sync()
     try {
+      if (first) {
+        await headStart(this.prepareLoop(first, first.range.signal), 4000)
+        if (this.request !== request) return
+        if (this.cue === first && !this.cue.loop) void this.prepareLoop(first)
+      }
       const decoded = await decodeBank(source, () => this.request === request)
       if (!decoded || this.request !== request) return
       this.ready(decoded)
     } catch {
       if (this.request !== request) return
-      this.cue = undefined
+      this.cancelRange()
       this.loading = false
+      if (this.loop) {
+        // A complete, validated loop is still usable if the background bank
+        // fails later. Keep the clock and retry the bank on the next choice.
+        this.error = 'Only this loop is available. Change preset or press play to retry.'
+        return this.refresh()
+      }
+      this.cue = undefined
       this.error = 'Audio could not load. Press play to retry.'
       this.pause()
     }
@@ -167,6 +197,7 @@ export class Player {
     // An early loop is already sample-aligned. Don't restart it just because
     // the other ten renders are now available for instant preset changes.
     const started = this.cue?.loop && this.current
+    this.cancelRange()
     this.cue = undefined
     if (started || !this.playing) this.refresh()
     else this.sync()
@@ -199,6 +230,7 @@ export class Player {
   }
 
   pause() {
+    this.cancelRange()
     if (this.current) {
       this.read()
       // If the outgoing source is still sounding, let the incoming one
@@ -239,20 +271,49 @@ export class Player {
     const preset = this.render
     // Queue the short loop first even when paused. A serial decoder would
     // otherwise put an immediate Play behind the full bank.
-    if (this.loading && this.cue?.preset !== preset) void this.prepareLoop(preset)
+    if (this.cue && this.cue.preset !== preset && !this.loading) {
+      void this.load()
+      return
+    }
+    if (this.loading && this.cue?.preset !== preset) {
+      this.cancelRange()
+      const cue: Cue = this.cue = { preset }
+      void this.prepareLoop(cue)
+    }
+    if (this.playing && this.waiting && this.cue && !this.cue.range && !buffered(this.source, preset)) {
+      this.prioritize(this.cue)
+    }
     const loop = this.loop
     if (!this.playing) this.remember()
     else if (loop) this.play(loop)
     this.refresh()
   }
 
-  // Keep the previous voice running until we can crossfade. A browser that
-  // can't decode a fragment simply waits for the full bank from the same file.
-  private async prepareLoop(preset: number) {
-    const cue = this.cue = { preset }
-    const loop = await decodeLoop(this.source, preset, () => this.cue === cue).catch(() => undefined)
-    if (!loop || this.cue !== cue) return
-    this.cue.loop = loop
+  private cancelRange() {
+    const cue = this.cue
+    if (cue?.range) {
+      cue.range.abort()
+      cue.range = undefined
+    }
+  }
+
+  private prioritize(cue: Cue) {
+    // Let a warm or fast download win without a second request. Only a
+    // pending Play may race an existing download with a short loop.
+    const controller = cue.range = new AbortController()
+    const timer = window.setTimeout(() => {
+      if (!buffered(this.source, cue.preset)) void this.prepareLoop(cue, controller.signal)
+    }, warmWait)
+    controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+  }
+
+  private async prepareLoop(cue: Cue, range?: AbortSignal) {
+    const selected = () => this.cue === cue && !cue.loop && !range?.aborted
+    const task = range ? streamLoop(this.source, cue.preset, range) : decodeLoop(this.source, cue.preset, selected)
+    const loop = await task.catch(() => undefined)
+    if (!loop || !selected()) return
+    this.cancelRange()
+    cue.loop = loop
     if (this.playing) this.sync()
     else this.refresh()
   }
@@ -263,6 +324,12 @@ export class Player {
   }
 
   updateBands() {
+    if (!this.playing && !this.bypass) {
+      this.frozen = false
+      clearTimeout(this.previewTimer)
+      this.previewTimer = window.setTimeout(() => this.refresh(), 75)
+      return
+    }
     const current = this.current
     if (!current?.bank || !this.loop) return
     const settings = this.settings()
@@ -272,11 +339,12 @@ export class Player {
   }
 
   refresh(scrubbing = false) {
+    clearTimeout(this.previewTimer)
     if (document.hidden) clearWindows()
     else if (!this.playing) {
       // Keep the last complete display until the selected samples are ready.
       // On pause keep the live output, including any solo or split edits.
-      const still = pausedSignal(this.source, this.render, this.offset, this.loop, () => this.refresh(), scrubbing)
+      const still = pausedSignal(this.source, this.render, this.offset, this.loop, this.settings(), () => this.refresh(), scrubbing)
       if (still && !this.frozen) this.display = still
     }
     this.notify()
