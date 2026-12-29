@@ -258,7 +258,7 @@ async function loadDemos() {
         retry.addEventListener('click', loadDemos)
         notice.append(message, retry)
         row.querySelector('[data-demo]')!.before(notice)
-        message.textContent = 'Audio demos unavailable.'
+        message.textContent = 'Audio unavailable.'
         notices.set(row, notice)
       } else {
         notice.querySelector('button')!.textContent = 'Retry'
