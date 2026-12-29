@@ -8,9 +8,18 @@
     <title>Anamorph — Stereo imaging plug-in by RollyTech</title>
     <meta name="description" content="Turn mono into stereo. Shape width across up to four bands with Anamorph, a stereo imaging plug-in by RollyTech.">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Anamorph — The Space Between">
+    <meta property="og:site_name" content="RollyTech">
+    <meta property="og:title" content="Anamorph — Stereo imaging plug-in by RollyTech">
     <meta property="og:description" content="Turn mono into stereo. Shape width across up to four bands with RollyTech’s stereo imaging plug-in.">
-    <link rel="icon" href="data:,">
+    <meta property="og:image" content="/src/approved/anamorph-share.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Anamorph stereo imaging plug-in by RollyTech, with two luminous blue arcs.">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" type="image/png" sizes="32x32" href="/src/approved/anamorph-32.png?no-inline">
+    <link rel="apple-touch-icon" href="/src/approved/anamorph-rounded-1024.png">
+    <!-- canonical -->
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2">
     <link rel="stylesheet" href="/src/site.css">
     <!-- Loading a new stylesheet on first expansion can refocus #features in WebKit. -->
@@ -26,7 +35,7 @@
             <canvas aria-hidden="true"></canvas>
             <header class="masthead">
               <div class="signature" aria-hidden="true">
-                <div class="identity"><span class="brand">Anamorph</span><span class="category">Stereo tools</span></div>
+                <div class="identity"><span class="brand">Anamorph</span><span class="category">Stereo imaging plug-in</span></div>
                 <span class="maker wordmark">Rolly<span>Tech</span></span>
               </div>
               <nav aria-label="Product">
@@ -35,6 +44,7 @@
                     <path d="M6 1v13m-5-5 5 5 5-5"/>
                   </svg>
                 </a>
+                <a class="jump" href="#demo" draggable="false" hidden>Audio demo</a>
               </nav>
             </header>
 
@@ -154,10 +164,15 @@
             </div>
           </details>
 
+          <!-- A fragment on details itself skips its children on Tab in WebKit. -->
+          <div id="demo" tabindex="-1"><span class="sr-only">Preset comparison</span></div>
           <details>
             <summary>
               <span class="number" aria-hidden="true">04</span>
-              <span class="feature">Compare by ear.</span>
+              <span class="demo-title">
+                <span class="feature">Compare by ear.</span>
+                <span class="demo-tag" hidden>Audio demo</span>
+              </span>
               <span class="summary">Level-matched A/B switching.</span>
             </summary>
             <div class="panel">
@@ -195,6 +210,7 @@
       <div class="measure">
         <div><span class="credit wordmark">Rolly<span>Tech</span></span><!-- version --></div>
         <div class="links"><!-- links -->
+          <a class="jump" href="#download" draggable="false"><!-- platform-link --></a>
           <a class="jump" href="#top" draggable="false">Back to top
             <svg class="arrow" width="12" height="16" viewBox="0 0 12 16" aria-hidden="true">
               <path d="M6 15V2M1 7l5-5 5 5"/>

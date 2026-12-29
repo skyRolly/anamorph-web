@@ -168,8 +168,9 @@ footer .jump { --direction: -1 }
 .maker { display: none }
 .motion .maker { display: block; opacity: 0 }
 .brand { font-size: 1.0625rem; letter-spacing: 0.185em; color: #e0e8ef }
-.category { font-size: 0.625rem; letter-spacing: 0.24em; font-weight: 460; color: var(--ice) }
+.category { font-size: 0.6875rem; letter-spacing: 0.18em; font-weight: 460; color: var(--ice) }
 nav { flex-wrap: wrap; column-gap: clamp(1rem, 2.5vw, 3.25rem); color: #c3cdd8; font-size: 0.875rem }
+nav a[href="#demo"] { color: var(--ice) }
 .arrow { transition: transform 180ms ease; fill: none; stroke: currentColor; stroke-width: 1.15; color: #aeccdb }
 
 
@@ -291,10 +292,9 @@ nav { flex-wrap: wrap; column-gap: clamp(1rem, 2.5vw, 3.25rem); color: #c3cdd8; 
 @media (max-width: 42rem) {
   .motion { height: 300svh }
   .opening { --legend: 6.2svh; --header-y: clamp(2.125rem, 5.8svh, 3.5rem) }
-  .identity { column-gap: 1.375rem }
+  .identity { flex-direction: column; align-items: flex-start }
   .brand { font-size: clamp(0.6875rem, 3.35vw, 0.9375rem) }
-  .category { font-size: 0.5rem; letter-spacing: 0.17em }
-  nav { font-size: 0.875rem }
+  .category { text-transform: none; font-weight: 400; letter-spacing: 0.015em }
   nav a { gap: 0.6rem }
   .stereo .words { font-size: clamp(1.375rem, min(7.45vw, 5.6svh), 2.625rem) }
   .line, .caption span { display: block }
@@ -305,14 +305,15 @@ nav { flex-wrap: wrap; column-gap: clamp(1rem, 2.5vw, 3.25rem); color: #c3cdd8; 
 }
 
 @media (max-width: 23rem) {
-  .identity { flex-direction: column; align-items: flex-start }
+  nav { font-size: 0.8125rem; column-gap: 0.75rem }
+  nav a { gap: 0.25rem }
 }
 
 @media (max-height: 32rem) {
   .opening { --header-y: 1.875rem; --legend: 3.5svh; --still-width: min(79vw, 64svh) }
   .brand { font-size: 0.875rem }
   .identity { flex-direction: column; align-items: flex-start }
-  .category { font-size: 0.5625rem }
+  .category { text-transform: none; letter-spacing: 0.015em }
   .caption { font-size: 0.875rem }
   .words > span:first-child, .stereo .words > span:first-child { margin-bottom: 0.5rem; font-size: 0.625rem }
   .mono .words { font-size: clamp(1.625rem, 8.2svh, 2.25rem) }
@@ -577,6 +578,15 @@ details[open]:not(.closing) > summary::before, summary:focus-visible::before { o
   letter-spacing: -0.035em;
   padding-right: 0.75rem;
 }
+#demo { scroll-margin-top: max(0.875rem, env(safe-area-inset-top)) }
+.demo-title { display: flex; align-items: center; flex-wrap: wrap; row-gap: 0.4rem }
+.demo-tag {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ice);
+}
 .summary {
   color: var(--secondary);
   font-size: clamp(1rem, 1.25vw, 1.125rem);
@@ -669,7 +679,7 @@ footer.waiting::before, footer.waiting::after { opacity: 0 }
 .captures fieldset { border: 0; margin-bottom: 1rem }
 .captures label { padding: 0.75rem; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px }
 .captures input { accent-color: var(--side) }
-.captures img { display: block; max-width: 100% }
+.captures img { display: block; max-width: 100%; height: auto }
 .captures a { max-width: 100%; cursor: zoom-in }
 .captures:has([value="simple"]:checked) .advanced,
 .captures:has([value="advanced"]:checked) .simple { display: none }
@@ -702,6 +712,7 @@ footer.waiting::before, footer.waiting::after { opacity: 0 }
   .formats dl div { display: grid; grid-template-columns: minmax(5rem, 30%) 1fr }
   .formats dt { margin: 0 }
   footer { padding-block: 3.55rem calc(3.625rem + env(safe-area-inset-bottom)); font-size: 0.875rem }
+  footer .measure .links { gap: 1rem }
   footer::before { background: radial-gradient(ellipse 74% 62% at 50% calc(100% - 3.5rem), #0d2436, transparent) }
   footer::after { top: calc(100% - 3.5rem); width: 180vw }
 }

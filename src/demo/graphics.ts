@@ -1,5 +1,6 @@
 export type Context = CanvasRenderingContext2D
 export const teal = '#35d0c0', blue = '#5aa6ff', dim = '#8b94a3', text = '#d7dde6'
+export const scaleInk = '#a8c4d8'
 export const mix = (a: string, b: string, t: number) => {
   const from = parseInt(a.slice(1), 16), to = parseInt(b.slice(1), 16)
   const channel = (shift: number) => Math.round((from >> shift & 255) * (1 - t) + (to >> shift & 255) * t)

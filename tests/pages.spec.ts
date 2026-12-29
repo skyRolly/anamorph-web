@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
+import { pagesTarget } from '../scripts/pages-target.ts'
 import { presets, sources } from '../src/demo/catalog.ts'
 import { platforms, release } from '../src/release.ts'
 import { move, settle } from './browser.ts'
@@ -79,6 +81,8 @@ test('preview identity, local assets, B0 reveal, downloads and navigation', asyn
   await expect(page.locator('.stage')).toHaveCSS('position', 'sticky')
   await expect(page.locator('svg.still')).toHaveCount(2)
   await expect(page.locator('nav svg')).toBeVisible()
+  await expect(page.locator('.category')).toHaveText('Stereo imaging plug-in')
+  await expect(page.locator('.category')).toBeInViewport()
   await expect(page.locator('#study, #features :is(svg,img), #features canvas:visible')).toHaveCount(0)
   await expect(page.locator('.wordmark')).toHaveText(['RollyTech', 'RollyTech'])
   await expect(page.locator('.credit')).toHaveCSS('font-family', /Space Grotesk/)
@@ -171,6 +175,39 @@ test('preview identity, local assets, B0 reveal, downloads and navigation', asyn
   expect(errors, `Unexpected errors at ${root}`).toEqual([])
 })
 
+test('the project serves the share image, favicon and a paused mobile demo deep link', async ({ page, baseURL }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('./#demo')
+  const root = new URL('./', baseURL)
+  const card = (await page.locator('[property="og:image"]').getAttribute('content'))!
+  const icon = (await page.locator('link[rel=icon]').getAttribute('href'))!
+  const commit = info.config.metadata.commit
+  const address = commit ? pagesTarget().url : root
+  if (commit) {
+    await expect(page.locator('meta[name=anamorph-commit]')).toHaveAttribute('content', commit)
+    await expect(page.locator('[property="og:url"]')).toHaveAttribute('content', address.href)
+    expect(card).toBe(new URL(card, address).href)
+  }
+  if (release.canonical) await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', new URL(release.canonical).href)
+  else await expect(page.locator('link[rel=canonical]')).toHaveCount(0)
+  for (const [link, name] of [[card, 'anamorph-share'], [icon, 'anamorph-32']]) {
+    const href = new URL(link, address)
+    expect(href.href.startsWith(address.href + 'assets/' + name + '-')).toBe(true)
+    // Test the same fingerprinted bytes locally before Pages publishes them.
+    const res = await page.request.get(new URL(href.pathname, root).href, { maxRedirects: 0 })
+    expect(res.status()).toBe(200)
+    expect(res.headers()['content-type']).toContain('image/png')
+    expect((await res.body()).equals(readFileSync('src/approved/' + name + '.png'))).toBe(true)
+  }
+  await expect(page.locator('details[open]')).toHaveCount(1)
+  await expect(page.locator('#demo + details .demo-tag')).toHaveText('Audio demo')
+  await expect(page.locator('[data-demo=compare] .play')).toHaveAccessibleName('Play preset comparison')
+  await expect(page.locator('[data-demo=compare] .play')).toBeInViewport({ ratio: 1 })
+  await page.locator('footer a[href="#download"]').click()
+  await expect(page).toHaveURL(root.href + '#download')
+  await checkDownloads(page)
+})
+
 test('the project subpath delivers real fallback art and native product details without JS', async ({ browser, baseURL }, info) => {
   const page = await browser.newPage({ baseURL, javaScriptEnabled: false, viewport: { width: 390, height: 844 } })
   try {
@@ -185,6 +222,8 @@ test('the project subpath delivers real fallback art and native product details 
     await expect(page.locator('.algorithms dt')).toHaveText(['Haas', 'Velvet Noise', 'Chorus', 'Dimensional'])
     await expect(page.locator('.measure > details[open]')).toHaveCount(4)
     await expect(page.locator('.demo:visible, canvas:visible')).toHaveCount(0)
+    await expect(page.locator('nav a[href="#demo"]')).toBeHidden()
+    await expect(page.locator('.demo-tag')).toBeHidden()
     await expect(page.locator('.summary').nth(1)).toHaveText('Independent width control across the spectrum.')
     await expect(page.locator('.detail').nth(3)).toContainText('Start with one of ten factory presets')
   } finally {

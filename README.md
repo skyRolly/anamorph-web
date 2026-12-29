@@ -13,7 +13,9 @@ npm ci
 npm run dev
 ```
 
-Open the address printed by Vite. For the static build, run `npm run build` followed by `npm run preview`. The usual ports are 5173 and 4173. Try the `#download`, `#features` and `#top` fragments directly, on refresh and through browser history. Vite’s `base: './'` keeps all assets relative to the project directory. The page serves Geist and Space Grotesk locally. The RollyTech wordmark uses two weights of Space Grotesk. The three OS icons use inline paths from [Font Awesome Free](https://fontawesome.com/license/free). See the [icon credits](public/FontAwesome-NOTICE.txt) and the [Geist](public/Geist-LICENSE.txt) and [Space Grotesk](public/SpaceGrotesk-LICENSE.txt) licenses.
+Open the address printed by Vite. For the static build, run `npm run build` followed by `npm run preview`. The usual ports are 5173 and 4173. Try the `#download`, `#features`, `#demo` and `#top` fragments directly, on refresh and through browser history. **Audio demo** opens 04 without starting playback. The footer’s **Platforms** shortcut returns to the three system buttons. Its label changes to **Downloads** when at least one installer is available.
+
+Vite’s `base: './'` keeps local asset requests relative to the project directory. The page serves Geist and Space Grotesk locally. The RollyTech wordmark uses two weights of Space Grotesk. The three OS icons use inline paths from [Font Awesome Free](https://fontawesome.com/license/free). See the [icon credits](public/FontAwesome-NOTICE.txt) and the [Geist](public/Geist-LICENSE.txt) and [Space Grotesk](public/SpaceGrotesk-LICENSE.txt) licenses.
 
 ## Test and inspect
 
@@ -113,11 +115,14 @@ Edit `src/release.ts` only with approved public information. `src/publication.ts
 
 1. Confirm the shipping version and platform formats against the actual release. Update `version` and `formats` and set `formatsConfirmed` to true once verified.
 2. Set `downloads` independently for `macOS`, `Windows` and `Linux`. Each button links to its own highlighted format row until an approved HTTPS URL replaces the local fragment. For example, setting only `downloads.Windows` leaves the macOS and Linux targets unchanged. Add only verified Manual, Support, Privacy and Legal destinations to `links`. Leave unconfirmed values empty.
-3. Optional product images belong in `src/approved/`. Set `captures.simple` or `captures.advanced` to a local path such as `/src/approved/simple.png` and descriptive `alt` text. A single capture gets a full-size link. Two enable the Simple / Advanced switch. Use real, sharp images. Keep unapproved files out of `public/`, which Vite copies unconditionally.
+3. Optional product images belong in `src/approved/`. Each entry in `captures.simple` or `captures.advanced` needs a local `src` such as `/src/approved/simple.png`, descriptive `alt` text and its actual pixel `width` and `height`. This reserves the right space before the image arrives. A single capture gets a full-size link. Two enable the Simple / Advanced switch. Use real, sharp images. Keep unapproved files out of `public/`, which Vite copies unconditionally.
+4. Leave `canonical` unset until the permanent HTTPS address is approved. Pages preparation sets `og:url` and the absolute `og:image` from the validated preview project URL. It never promotes that address to a canonical URL or changes the indexing policy.
+
+The [32 px B0 favicon](https://github.com/skyRolly/icon-vector-reconstruction/blob/35cf982f9d2e33bde5c4a1bf84b17205ce1e6b80/assets/anamorph/portable/png/anamorph-32.png) matches the plug-in’s small icon. The 1200 × 630 link preview uses the approved rounded icon and both local fonts. Run `node scripts/share.ts` with Chromium installed to regenerate `src/approved/anamorph-share.png` after a branding change. Inspect it in wide and center-cropped layouts before committing. Normal builds use the checked-in image.
 
 ## GitHub Pages preview
 
-The [shared public preview](https://skyrolly.github.io/anamorph-web/) includes the [download composition](https://skyrolly.github.io/anamorph-web/#download) and [Features](https://skyrolly.github.io/anamorph-web/#features). Keep `noindex, nofollow` until indexing is approved. Anyone with the URL can view it. Treat every branch push as public. Production hosting, custom domains, DNS and releases are separate.
+The [shared public preview](https://skyrolly.github.io/anamorph-web/) includes the [download composition](https://skyrolly.github.io/anamorph-web/#download), [Features](https://skyrolly.github.io/anamorph-web/#features) and the [audio demo](https://skyrolly.github.io/anamorph-web/#demo). Keep `noindex, nofollow` until indexing is approved. Anyone with the URL can view it. Treat every branch push as public. Production hosting, custom domains, DNS and releases are separate.
 
 [The workflow](.github/workflows/deploy-pages.yml) runs on branch pushes, including branch creation, nested names and the push resulting from a merge. It ignores tags, deletions and fork repositories. Opening a pull request adds no deployment. A push to its branch in this repository still runs normally. Deleting a branch leaves the last published site in place.
 

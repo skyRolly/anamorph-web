@@ -4,9 +4,12 @@ export type Platform = typeof platforms[number]
 type Capture = {
   src: `/src/approved/${string}`
   alt: string
+  width: number
+  height: number
 }
 
 export interface Release {
+  canonical?: PublicURL
   version: string | null
   downloads: Partial<Record<Platform, PublicURL>>
   links: Partial<Record<'Manual' | 'Support' | 'Privacy' | 'Legal', PublicURL>>

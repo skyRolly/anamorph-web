@@ -1,8 +1,9 @@
 // Keep summary's native activation (including Space and Enter). Only defer
 // the close until its content has finished contracting.
-export function disclosures(reduced: MediaQueryList) {
+export function disclosures(reduced: MediaQueryList, canPlay: boolean) {
   const button = document.querySelector<HTMLButtonElement>('#expand')!
   const rows = [...document.querySelectorAll<HTMLDetailsElement>('.measure > details')]
+  const demo = document.getElementById('demo')!
   const visible = (row: HTMLDetailsElement) => row.open && !row.classList.contains('closing')
   const label = () => { button.textContent = rows.every(visible) ? 'Collapse all' : 'Expand all' }
 
@@ -59,6 +60,24 @@ export function disclosures(reduced: MediaQueryList) {
     })
     reduced.addEventListener('change', () => { if (effect) finish(visible(row)) })
     row.addEventListener('toggle', label)
+    if (canPlay && row === demo.nextElementSibling) {
+      const link = document.querySelector<HTMLAnchorElement>('a[href="#demo"]')!
+      link.hidden = false
+      summary.querySelector<HTMLElement>('.demo-tag')!.hidden = false
+      // Open before native fragment navigation measures the target. The click
+      // also covers following the same link again after closing the row.
+      link.addEventListener('click', event => {
+        if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+        finish(true)
+      })
+      const follow = () => {
+        if (location.hash !== link.hash || visible(row)) return
+        finish(true)
+        demo.scrollIntoView()
+      }
+      window.addEventListener('hashchange', follow)
+      follow()
+    }
     return (open: boolean) => { if (open !== visible(row)) change(open) }
   }
 

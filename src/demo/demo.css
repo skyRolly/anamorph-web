@@ -3,6 +3,12 @@
   font-size: 0.9375rem;
   line-height: 1.4;
 }
+/* Reserve the real preset grid while its module loads so a first jump to
+   #demo can reach the same position as a warm one. A retry replaces it. */
+details:has(.demo-tag:not([hidden])) .demo[hidden]:last-child {
+  display: block !important;
+  visibility: hidden;
+}
 .demo-retry, .demo-info {
   display: flex;
   flex-wrap: wrap;
@@ -265,7 +271,7 @@
   .demo { margin-top: 1.25rem }
 }
 @media (max-width: 41rem) {
-  .demos-ready .detail:has(.demo) { margin-left: 0 }
+  .demos-ready .detail:has(.demo), details:has(.demo-tag:not([hidden])) .detail { margin-left: 0 }
   .plot { height: 158px }
   .transport { gap: 0.5rem }
   .choice select { font-size: 1rem; padding-right: 1.25rem }
