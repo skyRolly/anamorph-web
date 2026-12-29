@@ -1,5 +1,5 @@
 import { Meters } from './analysis.ts'
-import { alpha, blue, fit, gradient, line, mix, panel, scaleInk, teal, type Context } from './graphics.ts'
+import { alpha, blue, dim, fit, gradient, line, mix, panel, teal, type Context } from './graphics.ts'
 import type { Stereo } from './player.ts'
 
 const persistence = .5 ** .737
@@ -20,8 +20,8 @@ function grid(g: Context, side: number) {
   const d = radius * Math.SQRT1_2
   line(g, c - d, c - d, c + d, c + d, '#2a313d59')
   line(g, c + d, c - d, c - d, c + d, '#2a313d59')
-  g.fillStyle = scaleInk
-  g.font = '12px Arial, sans-serif'
+  g.fillStyle = alpha(dim, .7)
+  g.font = '10px Arial, sans-serif'
   g.fillText('M', c, 9)
   g.fillText('L', c - d - 8, c - d - 7)
   g.fillText('R', c + d + 8, c - d - 7)
@@ -59,8 +59,7 @@ function meter(g: Context, side: number, value: number, vertical: boolean) {
   panel(g, w, h, 4, '#1c2027', '#12151a')
   if (vertical) line(g, 4, h / 2, w - 4, h / 2, '#545c67')
   else line(g, w / 2, 4, w / 2, h - 4, '#545c67')
-  // Leave both endpoint labels clear, including a fully correlated mono signal.
-  const position = 20 + (side - 40) * (1 + (vertical ? -value : value)) / 2
+  const position = 4 + (side - 8) * (1 + (vertical ? -value : value)) / 2
   const color = vertical && value < 0 ? mix(blue, '#d8704a', -value) : mix(teal, '#e0a94a', Math.abs(value) * .85)
   const x = vertical ? 4 : position - 1.5, y = vertical ? position - 1.5 : 4
   g.shadowColor = color
@@ -70,10 +69,10 @@ function meter(g: Context, side: number, value: number, vertical: boolean) {
   g.roundRect(x, y, vertical ? 18 : 3, vertical ? 3 : 18, 1.5)
   g.fill()
   g.shadowBlur = 0
-  g.font = '11px Arial, sans-serif'
-  g.fillStyle = scaleInk
-  g.fillText(vertical ? '+1' : 'L', vertical ? 13 : 10, vertical ? 10 : 13)
-  g.fillText(vertical ? '-1' : 'R', vertical ? 13 : w - 10, vertical ? h - 10 : 13)
+  g.font = '8px Arial, sans-serif'
+  g.fillStyle = dim
+  g.fillText(vertical ? '+1' : 'L', vertical ? 13 : 7, vertical ? 10 : 13)
+  g.fillText(vertical ? '-1' : 'R', vertical ? 13 : w - 7, vertical ? h - 10 : 13)
   g.restore()
 }
 
@@ -82,8 +81,8 @@ export function scopeDisplay(canvas: HTMLCanvasElement) {
   const background = document.createElement('canvas')
   let ctx: Context | undefined, size = 0
   function resize(width: number) {
-    // A transient resize can be smaller than the meter rail and its labels.
-    if (width <= 34 + 2 * 20) return
+    // Ignore transient sizes that leave no positive radius inside the grid.
+    if (width <= 34 + 2 * 18) return
     size = width
     ctx = fit(canvas, size, size)
     const backdrop = fit(background, size, size)

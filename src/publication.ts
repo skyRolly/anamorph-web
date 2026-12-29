@@ -96,7 +96,6 @@ export function withRelease(html: string, data: Release) {
     .replace('<!-- downloads -->', () => installers(data.downloads))
     .replace('<!-- version -->', () => version)
     .replace('<!-- links -->', () => links)
-    .replace('<!-- platform-link -->', platforms.some(p => data.downloads[p]) ? 'Downloads' : 'Platforms')
     .replace('<!-- captures -->', () => productViews(data.captures))
     .replace('<!-- formats-title -->', 'Formats')
     .replace('<!-- formats -->', () => formats)

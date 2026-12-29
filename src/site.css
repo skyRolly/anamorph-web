@@ -170,7 +170,6 @@ footer .jump { --direction: -1 }
 .brand { font-size: 1.0625rem; letter-spacing: 0.185em; color: #e0e8ef }
 .category { font-size: 0.6875rem; letter-spacing: 0.18em; font-weight: 460; color: var(--ice) }
 nav { flex-wrap: wrap; column-gap: clamp(1rem, 2.5vw, 3.25rem); color: #c3cdd8; font-size: 0.875rem }
-nav a[href="#demo"] { color: var(--ice) }
 .arrow { transition: transform 180ms ease; fill: none; stroke: currentColor; stroke-width: 1.15; color: #aeccdb }
 
 
@@ -302,11 +301,6 @@ nav a[href="#demo"] { color: var(--ice) }
   .words > span:first-child { margin-bottom: 1rem }
   .stereo .words > span:first-child { margin-bottom: 0.65rem; font-size: 0.625rem }
   .conclusion { font-size: clamp(1.5rem, 7.55vw, 2.5rem) }
-}
-
-@media (max-width: 23rem) {
-  nav { font-size: 0.8125rem; column-gap: 0.75rem }
-  nav a { gap: 0.25rem }
 }
 
 @media (max-height: 32rem) {
@@ -577,15 +571,6 @@ details[open]:not(.closing) > summary::before, summary:focus-visible::before { o
   font-weight: 355;
   letter-spacing: -0.035em;
   padding-right: 0.75rem;
-}
-#demo { scroll-margin-top: max(0.875rem, env(safe-area-inset-top)) }
-.demo-title { display: flex; align-items: center; flex-wrap: wrap; row-gap: 0.4rem }
-.demo-tag {
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-  color: var(--ice);
 }
 .summary {
   color: var(--secondary);

@@ -429,8 +429,6 @@ for (const downloads of fixtures) {
       await expect(first).not.toBeFocused()
       await page.getByRole('link', { name: 'Features' }).focus()
       await page.keyboard.press('Tab')
-      await expect(page.getByRole('link', { name: 'Audio demo' })).toBeFocused()
-      await page.keyboard.press('Tab')
       await expect(page.locator('#expand')).toBeFocused()
       await page.goto('./#download')
       await expect(page.locator('.actions')).not.toHaveAttribute('inert')

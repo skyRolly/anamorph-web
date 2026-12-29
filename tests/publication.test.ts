@@ -58,8 +58,8 @@ test('each preview installer links to its own platform formats with an OS mark a
   assert.equal(html.match(/<svg class="download-arrow"/g)?.length, 3)
   assert.match(html, /href="#download"/)
   assert.match(html, /href="#features"/)
-  assert.match(html, /href="#demo" draggable="false" hidden>Audio demo<\/a>/)
-  assert.match(html, /href="#download" draggable="false">Platforms<\/a>/)
+  assert.doesNotMatch(html, /href="#demo"|id="demo"|Audio demo/)
+  assert.match(html, /href="#download" draggable="false">Download<\/a>/)
   assert.match(html, /<h3 id="formats-title">Formats<\/h3>/)
   assert.match(html, /id="formats-Linux" tabindex="-1"><dt>Linux<\/dt><dd>VST3 \/ Standalone<\/dd>/)
   assert.match(html, /noindex/)
@@ -67,7 +67,7 @@ test('each preview installer links to its own platform formats with an OS mark a
 
 test('an approved HTTPS link replaces just that platform destination and escapes its URL', () => {
   const html = withRelease(page, { ...preview, downloads: { Windows: 'https://example.org/a?x=1&z=2' } })
-  assert.match(html, /href="#download" draggable="false">Downloads<\/a>/)
+  assert.match(html, /href="#download" draggable="false">Download<\/a>/)
   assert.match(html, /Download Anamorph for Windows" href="https:\/\/example.org\/a\?x=1&amp;z=2"/)
   assert.deepEqual([...html.matchAll(/href="#formats-(\w+)"/g)].map(m => m[1]), ['macOS', 'Linux'])
   for (const bad of ['http://example.org', 'https://user:secret@example.org', 'javascript:void(0)', '']) {

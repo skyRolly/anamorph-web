@@ -1,27 +1,9 @@
 import { Columns, Spectrum } from './analysis.ts'
 import { Bands, clamp, formatHz, labelWidth, widthY, xAt, type Control } from './bands.ts'
-import { alpha, blue, dim, fit, gradient, line, mix, panel, scaleInk, teal, text, type Context } from './graphics.ts'
+import { alpha, blue, dim, fit, gradient, line, mix, panel, teal, text, type Context } from './graphics.ts'
 
 const ticks = [60, 100, 300, 600, 1000, 3000, 6000, 10000]
 const major = (hz: number) => hz === 100 || hz === 1000 || hz === 10000
-
-function scale(g: Context, w: number, y: number) {
-  // Quiet the moving spectrum under the type without moving the ruler or
-  // changing the plot coordinates used for split and readout gestures.
-  const shade = gradient(g, y - 14, y + 14, '#09121b00', '#09121b00')
-  shade.addColorStop(.3, '#09121bc9')
-  shade.addColorStop(.7, '#09121bc9')
-  g.fillStyle = shade
-  g.fillRect(1, y - 14, w - 2, 28)
-  g.font = '11px Arial, sans-serif'
-  for (const hz of ticks) {
-    if (!major(hz) && w < (hz === 60 ? 310 : 260)) continue
-    g.fillStyle = major(hz) ? scaleInk : '#95aabd'
-    g.fillText(hz >= 1000 ? hz / 1000 + 'k' : String(hz), xAt(hz, w), y + .5)
-  }
-  g.fillStyle = scaleInk
-  if (w >= 260) g.fillText('Hz', w - 11, y + .5)
-}
 
 function spectrum(g: Context, bins: Spectrum, columns: Columns, height: number) {
   const { width, hz, y, red } = columns
@@ -284,7 +266,7 @@ export class Imager {
     g.setLineDash([3, 3])
     line(g, 1, widthY(1, h), w - 1, widthY(1, h), '#2a313d66')
     g.setLineDash([])
-    g.font = '11px Arial, sans-serif'
+    g.font = '9px Arial, sans-serif'
     widths.forEach((v, i) => {
       const y = widthY(v, h), x = edges[i], end = edges[i + 1], cx = (x + end) / 2
       const a = this.line[i], p = this.grab[i], active = Math.max(a, p)
@@ -308,6 +290,13 @@ export class Imager {
         g.fillText(Math.round(v * 100) + '%', cx, y - 10.5 + this.flip[i] * 22)
       }
     })
+    g.font = '8.5px Arial, sans-serif'
+    for (const hz of ticks) {
+      g.fillStyle = alpha(dim, major(hz) ? .85 : .50)
+      g.fillText(hz >= 1000 ? hz / 1000 + 'k' : String(hz), xAt(hz, w), ruler + .5)
+    }
+    g.fillStyle = alpha(dim, .55)
+    g.fillText('Hz', w - 8, ruler + .5)
     splits.forEach((_, i) => {
       response(g, columns.hz, h, splits, i, blue, this.press[i])
       response(g, columns.hz, h, splits, i + 1, teal, this.press[i])
@@ -329,11 +318,6 @@ export class Imager {
     })
     const dropping = this.dropping ? this.pressed?.index : undefined
     positions.forEach((x, i) => pin(g, x, h, this.handle[i], this.press[i], dropping === i))
-    if (enabled < .999) {
-      g.fillStyle = alpha('#0e1014', .5 * (1 - enabled))
-      g.fillRect(1, 1, w - 2, h - 2)
-    }
-    scale(g, w, ruler)
     // Paint readouts above every line, including neighbours after a resize.
     m.labelCenters(positions).forEach((x, i) => {
       if (this.labelVisible(i)) chip(g, x, ruler, splits[i], this.handle[i])
@@ -346,6 +330,10 @@ export class Imager {
       line(g, x, 20, x, ruler - 9, alpha(teal, .55 * add), 1.3)
       g.setLineDash([])
       chip(g, clamp(x, 1 + addHalfWidth, w - 1 - addHalfWidth), ruler, columns.hz[Math.round(x * 2)], add, true)
+    }
+    if (enabled < .999) {
+      g.fillStyle = alpha('#0e1014', .5 * (1 - enabled))
+      g.fillRect(1, 1, w - 2, h - 2)
     }
     g.restore()
   }

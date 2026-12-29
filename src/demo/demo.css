@@ -1,28 +1,47 @@
 .demo {
+  --notice: max(52px, 3.5rem);
   margin-top: 1.75rem;
   font-size: 0.9375rem;
   line-height: 1.4;
 }
-/* Reserve the real preset grid while its module loads so a first jump to
-   #demo can reach the same position as a warm one. A retry replaces it. */
-details:has(.demo-tag:not([hidden])) .demo[hidden]:last-child {
-  display: block !important;
-  visibility: hidden;
-}
-.demo-retry, .demo-info {
+/* Measure the real, unfocusable controls while the module is in flight.
+   Retry occupies the same space and never adds another row. */
+.demos-pending :is(.demo, .scope)[hidden] { display: block !important; visibility: hidden }
+.demos-pending .demo.transport[hidden] { display: flex !important }
+.demos-pending .demo-retry { position: absolute }
+.detail:has(.demo), .scope-grid > div { position: relative; container-type: inline-size }
+.demo-retry {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 0.875rem;
+  margin-top: 1rem;
   font-size: 0.875rem;
   color: #9db5c8;
 }
-.demo-retry { margin-top: 1rem }
-.demo-retry button { color: var(--ice); text-decoration: underline; text-underline-offset: 0.24em }
-.demo-info { order: 4; flex-basis: 100% }
-[data-demo="bands"] .demo-info { flex-basis: auto }
-.demo-info span:empty { position: absolute }
+.demo-retry button { min-width: 5.25em; color: var(--ice); text-decoration: underline; text-underline-offset: 0.24em }
+/* Reserve space even with no hints. At enlarged text sizes the longest
+   network message needs more lines. */
+@container (width < 13rem) { .demo { --notice: 5.5rem } }
+@container (width < 11rem) { .demo { --notice: 7.5rem } }
+.transport { padding-bottom: var(--notice) }
+.demo-info {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  height: var(--notice);
+  font-size: 0.875rem;
+  line-height: 1.25;
+  color: #9db5c8;
+}
+.demo-info > span { grid-area: 1 / 1 }
+.demo:not([data-demo="bands"]) .demo-info > span:first-child { max-width: calc(100cqi - 5rem) }
+.demo-info [role="status"] { font-size: 0.8125rem; line-height: 1rem }
 .demo-info button {
+  grid-area: 1 / 2;
+  -webkit-tap-highlight-color: transparent;
   gap: 0.5rem;
   color: var(--side);
   border-radius: 2rem;
@@ -31,7 +50,24 @@ details:has(.demo-tag:not([hidden])) .demo[hidden]:last-child {
   padding-inline: 0.875rem;
 }
 .demo-info button::after { content: '×'; font-size: 1rem }
-[data-demo="bands"] .demo-info button { color: #ffa299; border-color: #ad5e57; background: #2e1c1a }
+/* The preset and Bypass share the end of 02's transport. Network messages
+   have the full width below it, including on a narrow phone. */
+.detail:has([data-demo="bands"] .transport:not([hidden])) { padding-bottom: 0 }
+.demos-pending [data-demo="bands"] .transport::after { content: '' }
+.demos-pending [data-demo="bands"] .transport::after, [data-demo="bands"] .demo-info {
+  position: static;
+  flex: 1 1 5.75rem;
+  min-width: 0;
+  height: max(44px, 2.5rem);
+}
+[data-demo="bands"] .demo-info button { grid-area: 1 / 1; justify-self: start; padding-inline: 0.625rem }
+[data-demo="bands"] [role="status"] {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  height: var(--notice);
+}
 .demo:not([aria-busy=true]) [role="status"] { color: #e4b69a }
 [data-demo="bands"] { max-width: 56.75rem }
 .multiband {
@@ -128,6 +164,7 @@ details:has(.demo-tag:not([hidden])) .demo[hidden]:last-child {
 .demos-ready .scope-grid:has(.scope[hidden]) > div { padding-right: 0 }
 
 .transport {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -162,7 +199,7 @@ details:has(.demo-tag:not([hidden])) .demo[hidden]:last-child {
   border: solid currentColor;
   border-width: 0 3px;
 }
-.play.waiting { border-style: dashed }
+.play.pending { border-style: dashed }
 .play.pending::before { width: 11px; height: 11px; background: currentColor; border: none; border-radius: 2px }
 .choice {
   position: relative;
@@ -201,7 +238,9 @@ details:has(.demo-tag:not([hidden])) .demo[hidden]:last-child {
   color: #b6c9db;
   -webkit-tap-highlight-color: transparent;
 }
-.bypass[aria-pressed=true] { color: #ffa299; border-color: #ad5e57; background: #2e1c1a }
+.bypass[aria-pressed=true], [data-demo="bands"] .demo-info button {
+  color: #ffa299; border-color: #ad5e57; background: #2e1c1a;
+}
 .seek {
   flex: 1 1 11rem;
   min-width: 0;
@@ -227,7 +266,7 @@ details:has(.demo-tag:not([hidden])) .demo[hidden]:last-child {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.5rem;
-  margin: 1.5rem 0 0;
+  margin: 0;
   padding: 0;
   min-inline-size: 0;
   border: none;
@@ -262,22 +301,24 @@ details:has(.demo-tag:not([hidden])) .demo[hidden]:last-child {
 }
 @media (hover: hover) {
   .presets label:hover span, .play:hover, .bypass:hover { border-color: #669eb3; background-color: #112433 }
-  .bypass[aria-pressed=true]:hover { color: #ffb1a9; border-color: #c36c64; background-color: #3a2421 }
+  .demo-info button:hover { color: #66e6d7; border-color: #39958e; background-color: #12363a }
+  .bypass[aria-pressed=true]:hover, [data-demo="bands"] .demo-info button:hover {
+    color: #ffb1a9; border-color: #c36c64; background-color: #3a2421;
+  }
   .choice:hover select { border-color: var(--ice) }
 }
 @media (max-width: 58rem) {
-  .scope { margin-top: 1.5rem }
   .presets { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .demo { margin-top: 1.25rem }
 }
 @media (max-width: 41rem) {
-  .demos-ready .detail:has(.demo), details:has(.demo-tag:not([hidden])) .detail { margin-left: 0 }
+  :is(.demos-ready, .demos-pending) .detail:has(.demo) { margin-left: 0 }
   .plot { height: 158px }
   .transport { gap: 0.5rem }
   .choice select { font-size: 1rem; padding-right: 1.25rem }
   .seek { flex-basis: 100%; order: 3; margin: 0.625rem 0 0 }
   .bypass { margin-left: auto; padding-inline: 0.75rem }
-  .presets { font-size: 0.875rem; margin-top: 1rem }
+  .presets { font-size: 0.875rem }
 }
 @media (pointer: coarse) {
   .module-head { height: 44px }

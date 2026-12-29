@@ -175,9 +175,9 @@ test('preview identity, local assets, B0 reveal, downloads and navigation', asyn
   expect(errors, `Unexpected errors at ${root}`).toEqual([])
 })
 
-test('the project serves the share image, favicon and a paused mobile demo deep link', async ({ page, baseURL }, info) => {
+test('the project serves the share image, favicon and mobile Features navigation', async ({ page, baseURL }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('./#demo')
+  await page.goto('./#features')
   const root = new URL('./', baseURL)
   const card = (await page.locator('[property="og:image"]').getAttribute('content'))!
   const icon = (await page.locator('link[rel=icon]').getAttribute('href'))!
@@ -199,10 +199,15 @@ test('the project serves the share image, favicon and a paused mobile demo deep 
     expect(res.headers()['content-type']).toContain('image/png')
     expect((await res.body()).equals(readFileSync('src/approved/' + name + '.png'))).toBe(true)
   }
+  await expect(page.locator('nav .jump')).toHaveText(['Features'])
+  await expect(page.locator('#demo, [href="#demo"], .demo-tag')).toHaveCount(0)
+  await expect(page.locator('details[open]')).toHaveCount(0)
+  await page.locator('details:has([data-demo=compare]) summary').click()
   await expect(page.locator('details[open]')).toHaveCount(1)
-  await expect(page.locator('#demo + details .demo-tag')).toHaveText('Audio demo')
   await expect(page.locator('[data-demo=compare] .play')).toHaveAccessibleName('Play preset comparison')
+  await page.locator('[data-demo=compare] .play').scrollIntoViewIfNeeded()
   await expect(page.locator('[data-demo=compare] .play')).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('footer a[href="#download"]')).toHaveText('Download')
   await page.locator('footer a[href="#download"]').click()
   await expect(page).toHaveURL(root.href + '#download')
   await checkDownloads(page)
@@ -222,8 +227,7 @@ test('the project subpath delivers real fallback art and native product details 
     await expect(page.locator('.algorithms dt')).toHaveText(['Haas', 'Velvet Noise', 'Chorus', 'Dimensional'])
     await expect(page.locator('.measure > details[open]')).toHaveCount(4)
     await expect(page.locator('.demo:visible, canvas:visible')).toHaveCount(0)
-    await expect(page.locator('nav a[href="#demo"]')).toBeHidden()
-    await expect(page.locator('.demo-tag')).toBeHidden()
+    await expect(page.locator('#demo, [href="#demo"], .demo-tag')).toHaveCount(0)
     await expect(page.locator('.summary').nth(1)).toHaveText('Independent width control across the spectrum.')
     await expect(page.locator('.detail').nth(3)).toContainText('Start with one of ten factory presets')
   } finally {

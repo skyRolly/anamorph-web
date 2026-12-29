@@ -67,7 +67,7 @@ function reveal(node: HTMLElement, opacity: number) {
 }
 
 function start(ctx: CanvasRenderingContext2D, glow: CanvasRenderingContext2D) {
-  const anchors = [select('#download'), select('#features'), select('#demo')]
+  const anchors = [select('#download'), select('#features')]
   let offsets: number[] = []
   let lastScroll = window.scrollY
   let cached: ReturnType<typeof measure> | undefined
@@ -86,17 +86,11 @@ function start(ctx: CanvasRenderingContext2D, glow: CanvasRenderingContext2D) {
     return anchors.find((el, i) => Math.abs(lastScroll - offsets[i]) <= 1 && el.matches(':target'))
   }
 
-  // The last disclosure can be closer to the footer than one viewport.
-  function offset(el: HTMLElement) {
-    const top = window.scrollY + el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop)
-    return Math.min(top, document.documentElement.scrollHeight - innerHeight)
-  }
-
   function readLayout() {
     dirty = false
     previous = -1
     const target = heldTarget() ?? anchors.find(el =>
-      el.matches(':target') && Math.abs(offset(el) - window.scrollY) <= 1)
+      el.matches(':target') && Math.abs(el.getBoundingClientRect().top) <= 1)
     cached = undefined
     if (!still.matches) {
       opening.classList.add('motion')
@@ -113,8 +107,8 @@ function start(ctx: CanvasRenderingContext2D, glow: CanvasRenderingContext2D) {
       optics ??= opticalLayer(image)
       drawArtwork = artwork(ctx, optics)
     } else unpin()
-    offsets = anchors.map(offset)
-    if (target && Math.abs(offset(target) - window.scrollY) > 1) target.scrollIntoView({ behavior: 'instant' })
+    offsets = anchors.map(el => window.scrollY + el.getBoundingClientRect().top)
+    if (target && Math.abs(target.getBoundingClientRect().top) > 1) target.scrollIntoView({ behavior: 'instant' })
     lastScroll = window.scrollY
   }
 
@@ -173,16 +167,7 @@ function start(ctx: CanvasRenderingContext2D, glow: CanvasRenderingContext2D) {
     schedule()
   }
 
-  const featureList = select('#features .measure')
-  const sizes = new ResizeObserver(entries => {
-    if (entries.some(entry => entry.target !== featureList)) {
-      if (cached) remeasure()
-    } else if (!dirty) {
-      // Opening a row can move #demo or change the maximum scroll offset.
-      // Keep the old coordinates during rotation until readLayout uses them.
-      offsets = anchors.map(offset)
-    }
-  })
+  const sizes = new ResizeObserver(() => { if (cached) remeasure() })
   const visibility = new IntersectionObserver(([entry]) => {
     active = entry.isIntersecting
     if (active || (dirty && heldTarget())) schedule()
@@ -192,7 +177,7 @@ function start(ctx: CanvasRenderingContext2D, glow: CanvasRenderingContext2D) {
     }
   })
   visibility.observe(opening)
-  for (const node of [stage, header, copy.description, copy.mark, stack, featureList]) sizes.observe(node)
+  for (const node of [stage, header, copy.description, copy.mark, stack]) sizes.observe(node)
   still.addEventListener('change', remeasure, options)
   window.addEventListener('pageshow', remeasure, options)
   window.addEventListener('resize', remeasure, options)
@@ -215,11 +200,13 @@ for (const link of document.querySelectorAll('.jump')) {
   })
 }
 
-const canPlay = !!(window.AudioContext && window.OfflineAudioContext && window.ResizeObserver &&
-  window.IntersectionObserver && document.querySelector<HTMLCanvasElement>('.plot canvas')?.getContext('2d'))
-disclosures(still, canPlay)
+disclosures(still)
+const features = select('#features')
 const demoRows = document.querySelectorAll<HTMLDetailsElement>('details:has([data-demo])')
 const demos = () => import('./demo/index.ts')
+const canPlay = !!(window.AudioContext && window.OfflineAudioContext && window.ResizeObserver &&
+  window.IntersectionObserver && features.querySelector<HTMLCanvasElement>('.plot canvas')?.getContext('2d'))
+if (canPlay) features.classList.add('demos-pending')
 
 // Warm the module and audio after the initial page has loaded. Keep the
 // controls unmounted until a disclosure opens and respect explicit data saving.
@@ -248,6 +235,7 @@ async function loadDemos() {
     const module = await demos()
     warmAudio(module)
     module.mount(still)
+    features.classList.remove('demos-pending')
     for (const row of demoRows) row.removeEventListener('toggle', loadDemos)
     for (const [row, notice] of notices) {
       if (row.open && notice.contains(document.activeElement)) {
@@ -269,8 +257,8 @@ async function loadDemos() {
         retry.textContent = 'Retry'
         retry.addEventListener('click', loadDemos)
         notice.append(message, retry)
-        row.querySelector('[data-demo]')!.after(notice)
-        message.textContent = 'Audio demos unavailable.'
+        row.querySelector('[data-demo]')!.before(notice)
+        message.textContent = 'Audio unavailable.'
         notices.set(row, notice)
       } else {
         notice.querySelector('button')!.textContent = 'Retry'

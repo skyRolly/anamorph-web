@@ -156,11 +156,15 @@ export class Player {
     this.loading = true
     this.buffer = undefined
     this.cancelRange()
+    // A failed bank can leave a complete range ready to resume. Retry the
+    // bank in parallel without replacing that loop or requesting it again.
+    const loop = this.cue?.loop
+    const retained = loop?.source === source && loop.preset === this.render ? this.cue : undefined
     // On a slow initial download, an explicit choice can skip ahead of
     // the queue. Avoid making its own full bank compete with the excerpt.
-    const range = preferExcerpt(source) ? new AbortController() : undefined
+    const range = !retained && preferExcerpt(source) ? new AbortController() : undefined
     const first = range && { preset: this.render, range }
-    this.cue = first
+    this.cue = retained ?? first
     this.sync()
     try {
       if (first) {
