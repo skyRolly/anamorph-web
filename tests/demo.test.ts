@@ -5,6 +5,7 @@ import test from 'node:test'
 import { Meters, Spectrum } from '../src/demo/analysis.ts'
 import { Bands, formatHz, frequency, parseHz, widthY, xAt } from '../src/demo/bands.ts'
 import { analysisSize, duration, guard, loopStart, presets, sources } from '../src/demo/catalog.ts'
+import { wheelDelta } from '../src/demo/editor.ts'
 import { crossover } from '../src/demo/filters.ts'
 import { loopFrames, windowStart } from '../src/demo/mp3.ts'
 import waveforms from '../src/demo/waveforms.json' with { type: 'json' }
@@ -29,6 +30,105 @@ test('native frequency ruler, width lane and inline entry units', () => {
     [1250, 1250, 1250, 19000, 20, 20, 300, 20, 20000])
   for (const invalid of ['hz', '', '.', '--', '1.2.3', '2MHz', '1e5']) assert.equal(parseHz(invalid), undefined)
   assert.deepEqual([1250, 125.4].map(formatHz), ['1.25k', '125'])
+})
+
+test('wheel direction matches the plug-in on both axes, with vertical winning ties', () => {
+  const mac = { platform: 'MacIntel', maxTouchPoints: 0 }
+  const otherDevices = [
+    { platform: 'Win32', maxTouchPoints: 0 },
+    { platform: 'Linux x86_64', maxTouchPoints: 0 },
+    { platform: 'MacIntel', maxTouchPoints: 5 }, // iPad in desktop mode
+    { platform: 'iPad', maxTouchPoints: 5 },
+    { platform: 'Linux armv8l', maxTouchPoints: 5 },
+  ]
+  for (const [deltaX, deltaY, expected] of [
+    [0, -512, 1], [0, 512, -1], [512, 0, 1], [-512, 0, -1],
+    [512, 128, 1], [-128, -512, 1], [512, 512, -1], [-512, -512, 1],
+  ]) {
+    const plain = { deltaX, deltaY, deltaMode: 0, shiftKey: false }
+    const natural = { deltaX: -deltaX, deltaY: -deltaY, deltaMode: 0, shiftKey: false }
+    assert.equal(wheelDelta({ ...plain, webkitDirectionInvertedFromDevice: false }, mac), expected)
+    assert.equal(wheelDelta({ ...natural, webkitDirectionInvertedFromDevice: true }, mac), expected)
+    assert.equal(wheelDelta(natural, mac), expected)
+    for (const device of otherDevices) assert.equal(wheelDelta(plain, device), expected)
+  }
+  near(wheelDelta({ deltaX: 0, deltaY: 3, deltaMode: 1, shiftKey: false }, mac), 100 / 512)
+  near(wheelDelta({ deltaX: 1, deltaY: 0, deltaMode: 2, shiftKey: false }, mac), -100 / 512)
+})
+
+function wheelView(width: number, height: number, devicePixelRatio = 1, displayScale = 1) {
+  return {
+    innerWidth: Math.trunc(width), innerHeight: Math.trunc(height), devicePixelRatio,
+    visualViewport: { width, height, scale: 1 },
+    matchMedia(query: string) {
+      const value = Number(query.match(/([\d.]+)dppx/)?.[1])
+      return { matches: query.includes('min-resolution') ? displayScale >= value : displayScale === value }
+    },
+  }
+}
+
+test('Shift+wheel preserves WPE axes and restores transposed WebKitGTK notches', () => {
+  const linux = { platform: 'Linux x86_64', maxTouchPoints: 0 }
+  // Same physical notches in WPE (Wayland) and WebKitGTK (X11) at 1024 × 730.
+  const view = wheelView(1024, 730)
+  const base = { view, deltaMode: 0, shiftKey: true, webkitDirectionInvertedFromDevice: false }
+  const up = { ...base, deltaX: 0, deltaY: -81, wheelDeltaX: 0, wheelDeltaY: 120 }
+  const left = { ...base, deltaX: -101, deltaY: 0, wheelDeltaX: 120, wheelDeltaY: 0 }
+  const gtkUp = { ...left, deltaX: -81 }
+  const gtkLeft = { ...up, deltaY: -101 }
+  assert.equal(wheelDelta(up, linux), 81 / 512)
+  assert.equal(wheelDelta(left, linux), -101 / 512)
+  assert.equal(wheelDelta(gtkUp, linux), 81 / 512)
+  assert.equal(wheelDelta(gtkLeft, linux), -101 / 512)
+  assert.equal(wheelDelta({ ...gtkUp, shiftKey: false }, linux), -81 / 512)
+  assert.equal(wheelDelta({ ...gtkUp, webkitDirectionInvertedFromDevice: undefined }, linux), -81 / 512)
+  assert.equal(wheelDelta(gtkUp, { platform: 'MacIntel', maxTouchPoints: 0 }), -81 / 512)
+  assert.equal(wheelDelta(gtkUp, { platform: 'Win32', maxTouchPoints: 0 }), -81 / 512)
+  // In portrait the same horizontal 81 px notch is an ordinary WPE left scroll.
+  assert.equal(wheelDelta({ ...gtkUp, view: wheelView(730, 1024) }, linux), -81 / 512)
+  // The shared direction flag alone cannot identify a swap.
+  assert.equal(wheelDelta({ ...base, deltaX: 0, deltaY: -81 }, linux), 81 / 512)
+  assert.equal(wheelDelta({ ...gtkUp, view: null }, linux), -81 / 512)
+  assert.equal(wheelDelta({ ...gtkUp, view: wheelView(730, 730) }, linux), -81 / 512)
+  assert.equal(wheelDelta({ ...gtkUp, view: wheelView(1024, 730, 1.5, 1.5) }, linux), -81 / 512)
+  const pinched = { ...view, visualViewport: { ...view.visualViewport, scale: 2 } }
+  assert.equal(wheelDelta({ ...gtkUp, view: pinched }, linux), -81 / 512)
+  assert.equal(wheelDelta({ ...up, deltaY: -2.5 }, linux), 2.5 / 512)
+})
+
+test('classic scrollbars do not change either Shift+wheel step or disambiguate equal steps', () => {
+  const linux = { platform: 'Linux x86_64', maxTouchPoints: 0 }
+  const view = wheelView(1024, 730)
+  view.visualViewport.width -= 21
+  view.visualViewport.height -= 17
+  const base = { view, deltaMode: 0, shiftKey: true, webkitDirectionInvertedFromDevice: false }
+  const x = { ...base, deltaY: 0, wheelDeltaX: 120, wheelDeltaY: 0 }
+  const y = { ...base, deltaX: 0, wheelDeltaX: 0, wheelDeltaY: 120 }
+  assert.equal(wheelDelta({ ...y, deltaY: -101 }, linux), -101 / 512)
+  assert.equal(wheelDelta({ ...x, deltaX: -81 }, linux), 81 / 512)
+  assert.equal(wheelDelta({ ...x, deltaX: -101 }, linux), -101 / 512)
+  assert.equal(wheelDelta({ ...y, deltaY: -81 }, linux), 81 / 512)
+
+  const square = wheelView(1024, 1024)
+  square.visualViewport.width -= 21
+  assert.equal(wheelDelta({ ...x, view: square, deltaX: -101 }, linux), -101 / 512)
+})
+
+test('the first Shift+wheel notch after page zoom uses the host view, independent of display scale', () => {
+  const linux = { platform: 'Linux x86_64', maxTouchPoints: 0 }
+  // WebKitGTK on X11 and WPE on Wayland keep the same deltas at every zoom.
+  for (const [width, height, vertical, horizontal, scale] of [[1024, 730, 81, 101, 1], [640, 460, 59, 74, 2]]) {
+    for (const zoom of [1.25, 1.4, 0.8, 1.5, 2, 1]) {
+      const view = wheelView(width / zoom, height / zoom, scale * zoom, scale)
+      const base = { view, deltaMode: 0, shiftKey: true, webkitDirectionInvertedFromDevice: false }
+      const x = { ...base, deltaY: 0, wheelDeltaX: 120, wheelDeltaY: 0 }
+      const y = { ...base, deltaX: 0, wheelDeltaX: 0, wheelDeltaY: 120 }
+      assert.equal(wheelDelta({ ...x, deltaX: -vertical }, linux), vertical / 512)
+      assert.equal(wheelDelta({ ...y, deltaY: -horizontal }, linux), -horizontal / 512)
+      assert.equal(wheelDelta({ ...y, deltaY: -vertical }, linux), vertical / 512)
+      assert.equal(wheelDelta({ ...x, deltaX: -horizontal }, linux), -horizontal / 512)
+    }
+  }
 })
 
 // Measured by replaying this gesture sequence in the 904 x 144 JUCE imager.

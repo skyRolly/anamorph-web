@@ -17,6 +17,85 @@ const hint = {
   width: 'Band width', remove: 'Remove this band', add: 'Click to add a band split', empty: '',
 }
 
+interface WheelView {
+  innerWidth: number
+  innerHeight: number
+  devicePixelRatio: number
+  visualViewport: Pick<VisualViewport, 'width' | 'height' | 'scale'> | null
+  matchMedia(query: string): Pick<MediaQueryList, 'matches'>
+}
+
+type WheelMotion = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'shiftKey'> & {
+  webkitDirectionInvertedFromDevice?: boolean
+  wheelDeltaX?: number
+  wheelDeltaY?: number
+  view?: WheelView | null
+}
+
+function webKitPageZoom(view: WheelView) {
+  // WebKitGTK includes page zoom in devicePixelRatio, but CSS resolution
+  // reports GTK's integer display scale. Leave unknown scales uncorrected.
+  let scale = 1
+  do {
+    if (view.matchMedia(`(resolution: ${scale}dppx)`).matches) return view.devicePixelRatio / scale
+    scale++
+  } while (view.matchMedia(`(min-resolution: ${scale}dppx)`).matches)
+}
+
+let viewportProbe: HTMLDivElement | undefined
+
+function wheelViewport(view: WheelView, zoom: number) {
+  const { innerWidth: width, innerHeight: height, visualViewport } = view
+  if (!visualViewport || visualViewport.scale !== 1) return
+  if (zoom === 1) return { width, height }
+  if (visualViewport.width >= width && visualViewport.height >= height) return visualViewport
+
+  // Classic scrollbars shrink the visual viewport. At page zoom, innerWidth
+  // and innerHeight lose fractions, so measure both full CSS viewport units.
+  if (!viewportProbe) {
+    viewportProbe = document.createElement('div')
+    viewportProbe.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;visibility:hidden;pointer-events:none'
+    document.body.append(viewportProbe)
+  }
+  return viewportProbe.getBoundingClientRect()
+}
+
+function hasTransposedNotches(e: WheelMotion) {
+  if (!e.view || e.deltaMode !== 0 || (e.deltaX && e.deltaY)) return false
+
+  // WebKit reports 120 legacy units per notch, opposite to the DOM pixel delta.
+  const units = e.deltaX ? e.wheelDeltaX : e.wheelDeltaY
+  if (!units || units % 120 !== 0) return false
+  const pixelsPerNotch = (e.deltaX || e.deltaY) / (-units / 120)
+
+  // Keep fractional CSS pixels until we recover the integer host view used
+  // by Scrollbar::pixelsPerLineStep. Only GTK swaps the steps on Shift.
+  const zoom = webKitPageZoom(e.view)
+  if (!zoom) return false
+  const viewport = wheelViewport(e.view, zoom)
+  if (!viewport) return false
+  const stepX = Math.trunc(Math.round(viewport.width * zoom) ** (2 / 3))
+  const stepY = Math.trunc(Math.round(viewport.height * zoom) ** (2 / 3))
+  return stepX !== stepY && pixelsPerNotch === (e.deltaX ? stepY : stepX)
+}
+
+export function wheelDelta(event: WheelMotion, device: Pick<Navigator, 'platform' | 'maxTouchPoints'>) {
+  let { deltaX: x, deltaY: y } = event
+  const { deltaMode, webkitDirectionInvertedFromDevice: inverted } = event
+  if (event.shiftKey && inverted !== undefined && device.platform.startsWith('Linux') && hasTransposedNotches(event)) {
+    [x, y] = [y, x]
+  }
+
+  // DOM axes have the opposite signs to JUCE's. Match wheelDominantDelta,
+  // including its vertical tie-break and per-event isReversed correction.
+  const delta = Math.abs(x) > Math.abs(y) ? x : -y
+  // Only assume natural scrolling on Macs without the flag. Desktop-mode
+  // iPads also report MacIntel but expose a multi-touch screen.
+  const reversed = inverted ?? (device.platform.startsWith('Mac') && !device.maxTouchPoints)
+  const scale = deltaMode === 1 ? 100 / 3 : deltaMode === 2 ? 100 : 1
+  return (reversed ? -delta : delta) * scale / 512
+}
+
 export function editor(root: HTMLElement, repaint: () => void, updateSound: () => void) {
   const plot = root.querySelector<HTMLElement>('.plot')!
   const canvas = plot.querySelector('canvas')!
@@ -250,10 +329,9 @@ export function editor(root: HTMLElement, repaint: () => void, updateSound: () =
   // latched to its first control until the pointer moves more than three pixels.
   function onWheel(e: WheelEvent) {
     if (e.ctrlKey || e.metaKey || view.editing >= 0 || (!gesture && !plot.contains(e.target as Node))) return
-    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY
-    if (!delta) return
+    const dy = wheelDelta(e, navigator)
+    if (!dy) return
     e.preventDefault()
-    const dy = delta * (e.deltaMode === 1 ? 100 / 3 : e.deltaMode === 2 ? 100 : 1) / 512
     const p = point(e)
     const drag = gesture
     if (!drag && !wheel) {
