@@ -18,6 +18,8 @@ const hint = {
 }
 
 interface WheelView {
+  innerWidth: number
+  innerHeight: number
   devicePixelRatio: number
   visualViewport: Pick<VisualViewport, 'width' | 'height' | 'scale'> | null
   matchMedia(query: string): Pick<MediaQueryList, 'matches'>
@@ -40,6 +42,24 @@ function webKitPageZoom(view: WheelView) {
   } while (view.matchMedia(`(min-resolution: ${scale}dppx)`).matches)
 }
 
+let viewportProbe: HTMLDivElement | undefined
+
+function wheelViewport(view: WheelView, zoom: number) {
+  const { innerWidth: width, innerHeight: height, visualViewport } = view
+  if (!visualViewport || visualViewport.scale !== 1) return
+  if (zoom === 1) return { width, height }
+  if (visualViewport.width >= width && visualViewport.height >= height) return visualViewport
+
+  // Classic scrollbars shrink the visual viewport. At page zoom, innerWidth
+  // and innerHeight lose fractions, so measure both full CSS viewport units.
+  if (!viewportProbe) {
+    viewportProbe = document.createElement('div')
+    viewportProbe.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;visibility:hidden;pointer-events:none'
+    document.body.append(viewportProbe)
+  }
+  return viewportProbe.getBoundingClientRect()
+}
+
 function hasTransposedNotches(e: WheelMotion) {
   if (!e.view || e.deltaMode !== 0 || (e.deltaX && e.deltaY)) return false
 
@@ -50,10 +70,10 @@ function hasTransposedNotches(e: WheelMotion) {
 
   // Keep fractional CSS pixels until we recover the integer host view used
   // by Scrollbar::pixelsPerLineStep. Only GTK swaps the steps on Shift.
-  const viewport = e.view.visualViewport
-  if (!viewport || viewport.scale !== 1) return false
   const zoom = webKitPageZoom(e.view)
   if (!zoom) return false
+  const viewport = wheelViewport(e.view, zoom)
+  if (!viewport) return false
   const stepX = Math.trunc(Math.round(viewport.width * zoom) ** (2 / 3))
   const stepY = Math.trunc(Math.round(viewport.height * zoom) ** (2 / 3))
   return stepX !== stepY && pixelsPerNotch === (e.deltaX ? stepY : stepX)

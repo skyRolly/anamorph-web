@@ -24,6 +24,10 @@ Thread(target=server.serve_forever, daemon=True).start()
 
 window = Gtk.Window(decorated=False, default_width=1024, default_height=730)
 view = WebKit.WebView()
+# Install the classic scrollbar before WebKit creates the root scroller.
+view.get_user_content_manager().add_style_sheet(WebKit.UserStyleSheet.new(
+    "::-webkit-scrollbar { width: 21px }", WebKit.UserContentInjectedFrames.TOP_FRAME,
+    WebKit.UserStyleLevel.AUTHOR, None, None))
 window.set_child(view)
 window.present()
 view.set_zoom_level(1.25)
@@ -48,10 +52,8 @@ def wait_for(expression):
 wait_for('document.readyState === "complete" && !!document.querySelector(".plot")')
 evaluate('document.querySelector("details:has(.plot) summary").click() || true')
 wait_for('!!document.querySelector(".plot .width") && !document.querySelector(".panel[style*=clip]")')
-evaluate('document.querySelector(".plot").scrollIntoView({block:"center",behavior:"instant"}) || true')
-assert evaluate("innerHeight") == 584
 
-for selector in [".width", ".split"]:
+def check_notch(selector, button, expected):
     x, y, before = evaluate(f"""(() => {{
         const plot = document.querySelector('.plot')
         const control = plot.querySelector('{selector}')
@@ -66,9 +68,26 @@ for selector in [".width", ".split"]:
     zoom = view.get_zoom_level()
     subprocess.run(["xdotool", "mousemove", str(round(x * zoom)), str(round(y * zoom))], check=True)
     wait_for("window.moved")
-    subprocess.run(["xdotool", "keydown", "Shift_L", "click", "4", "keyup", "Shift_L"], check=True)
+    subprocess.run(["xdotool", "keydown", "Shift_L", "click", button, "keyup", "Shift_L"], check=True)
     trusted, shift, dx, dy, after = wait_for("window.notch")
-    assert trusted and shift and dx == -81 and dy == 0, (trusted, shift, dx, dy)
-    assert after > before, (selector, before, after)
-    print(f"125% Shift+wheel up on {selector} increased {before} to {after}")
+    assert trusted and shift and (dx, dy) == expected, (trusted, shift, dx, dy)
+    assert (after > before if button == "4" else after < before), (selector, before, after)
+    print(f"{zoom:.0%} Shift+wheel {expected} on {selector} changed {before} to {after}")
+
+# At 125%, 986px becomes 788.8 CSS px. Using the truncated 788 would
+# predict a 98px notch instead of the actual 99px horizontal step.
+for width, zoom, button, expected in [
+    (1024, 1.25, "4", (-81, 0)),  # up
+    (1024, 1, "6", (0, -101)),    # left
+    (986, 1.25, "6", (0, -99)),
+]:
+    window.set_default_size(width, 730)
+    view.set_zoom_level(zoom)
+    wait_for(f"innerWidth === {int(width / zoom)} && innerHeight === {int(730 / zoom)}")
+    assert evaluate("visualViewport.width < innerWidth")
+    if zoom == 1:
+        assert evaluate("innerWidth - visualViewport.width") == 21
+    evaluate('document.querySelector(".plot").scrollIntoView({block:"center",behavior:"instant"}) || true')
+    for selector in [".width", ".split"]:
+        check_notch(selector, button, expected)
 PY

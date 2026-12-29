@@ -96,6 +96,24 @@ test('Shift+wheel preserves WPE axes and restores transposed WebKitGTK notches',
   assert.equal(wheelDelta({ ...up, deltaY: -2.5 }, linux), 2.5 / 512)
 })
 
+test('classic scrollbars do not change either Shift+wheel step or disambiguate equal steps', () => {
+  const linux = { platform: 'Linux x86_64', maxTouchPoints: 0 }
+  const view = wheelView(1024, 730)
+  view.visualViewport.width -= 21
+  view.visualViewport.height -= 17
+  const base = { view, deltaMode: 0, shiftKey: true, webkitDirectionInvertedFromDevice: false }
+  const x = { ...base, deltaY: 0, wheelDeltaX: 120, wheelDeltaY: 0 }
+  const y = { ...base, deltaX: 0, wheelDeltaX: 0, wheelDeltaY: 120 }
+  assert.equal(wheelDelta({ ...y, deltaY: -101 }, linux), -101 / 512)
+  assert.equal(wheelDelta({ ...x, deltaX: -81 }, linux), 81 / 512)
+  assert.equal(wheelDelta({ ...x, deltaX: -101 }, linux), -101 / 512)
+  assert.equal(wheelDelta({ ...y, deltaY: -81 }, linux), 81 / 512)
+
+  const square = wheelView(1024, 1024)
+  square.visualViewport.width -= 21
+  assert.equal(wheelDelta({ ...x, view: square, deltaX: -101 }, linux), -101 / 512)
+})
+
 test('the first Shift+wheel notch after page zoom uses the host view, independent of display scale', () => {
   const linux = { platform: 'Linux x86_64', maxTouchPoints: 0 }
   // WebKitGTK on X11 and WPE on Wayland keep the same deltas at every zoom.
