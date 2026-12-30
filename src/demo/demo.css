@@ -22,6 +22,9 @@
 .demo-retry button { min-width: 5.25em; color: var(--ice); text-decoration: underline; text-underline-offset: 0.24em }
 /* Reserve space even with no hints. At enlarged text sizes the longest
    network message needs more lines. */
+@container (13rem <= width < 17.5rem) {
+  .demo:not([data-demo="bands"]) { --notice: 5.5rem }
+}
 @container (width < 13rem) { .demo { --notice: 5.5rem } }
 @container (width < 11rem) { .demo { --notice: 7.5rem } }
 .transport { padding-bottom: var(--notice) }
@@ -37,10 +40,15 @@
   color: #9db5c8;
 }
 .demo-info > span { grid-area: 1 / 1 }
-.demo:not([data-demo="bands"]) .demo-info > span:first-child { max-width: calc(100cqi - 5rem) }
 .demo-info [role="status"] { font-size: 0.8125rem; line-height: 1rem }
+/* Keep the edit or error text in place when Band Solo appears. Loading
+   messages replace both controls and can use the whole notice. */
+.demo:not([data-demo="bands"]) .demo-info { grid-template-columns: minmax(0, 1fr) 7.5rem }
+.demo[aria-busy=true] .demo-info button[hidden] + [role="status"] { grid-area: 1 / 1 / -1 / -1 }
 .demo-info button {
   grid-area: 1 / 2;
+  justify-self: end;
+  white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
   gap: 0.5rem;
   color: var(--side);
@@ -50,6 +58,10 @@
   padding-inline: 0.875rem;
 }
 .demo-info button::after { content: '×'; font-size: 1rem }
+@container (width < 17.5rem) {
+  .demo:not([data-demo="bands"]) .demo-info { grid-template: 1fr max(52px, 2.25rem) / 1fr }
+  .demo-info button { grid-area: 2 / 1 }
+}
 /* The preset and Bypass share the end of 02's transport. Network messages
    have the full width below it, including on a narrow phone. */
 .detail:has([data-demo="bands"] .transport:not([hidden])) { padding-bottom: 0 }
