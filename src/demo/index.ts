@@ -1,6 +1,6 @@
 import { buffered, warmWait } from './audio.ts'
 import { edited } from './bands.ts'
-import { duration, presets, sources } from './catalog.ts'
+import { duration, presets } from './catalog.ts'
 import { editor } from './editor.ts'
 import { fit } from './graphics.ts'
 import { Player } from './player.ts'
@@ -135,16 +135,8 @@ export function mount(reduced: MediaQueryList) {
     const name = presets[output.preset] ?? 'Bypass'
     const changes = !settings ? '' : !settings.enabled ? 'Multiband off'
       : edited(settings, output.preset) ? 'Multiband edited' : ''
-    const solo = settings?.enabled && settings.solo ? 'Solo' : ''
-    const sourceName = (key: string) => sources[key as keyof typeof sources]
-    let message = player.error
-    if (waiting) {
-      const sameSource = player.sounding && player.source === output.source
-      message = 'Loading ' + (sameSource ? presets[player.render] ?? 'Bypass' : sourceName(player.source)) + '…'
-      if (player.sounding) {
-        message += ' Playing ' + [sourceName(output.source), name, changes, solo].filter(Boolean).join(' · ')
-      }
-    }
+    const solo = settings?.enabled && settings.solo
+    const message = waiting ? 'Loading...' : player.error
     for (const { demo, state, reset, status } of indicators) {
       let label = changes, action = solo ? 'Band Solo' : ''
       if (demo === multiband) {

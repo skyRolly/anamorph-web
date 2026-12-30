@@ -290,7 +290,7 @@ test.describe('Mobile cold start', () => {
       await expect(demo).toHaveAttribute('aria-busy', 'true')
       await expect.poll(() => requests).toEqual(['full'])
       await demo.locator('.play').tap()
-      await expect(demo.getByRole('status')).toHaveText('Loading Full Mix…')
+      await expect(demo.getByRole('status')).toHaveText('Loading...')
       await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
       expect(requests).toEqual(['full', 'bytes=' + waveforms.ranges.mix.clips[9]])
       await expect(demo.getByRole('status')).toBeEmpty()
@@ -298,7 +298,7 @@ test.describe('Mobile cold start', () => {
       const [wide] = (await probe()).starts
       expect(wide.length).toBeLessThan(11)
       await page.getByRole('radio', { name: 'Vocal Air' }).tap()
-      await expect(demo.getByRole('status')).toHaveText('Loading Vocal Air… Playing Full Mix · Wide Master')
+      await expect(demo.getByRole('status')).toHaveText('Loading...')
       await expect.poll(async () => (await probe()).starts.length).toBe(3)
       const [, dry, wet] = (await probe()).starts
       expect(requests.slice(2).sort()).toEqual([0, 4].map(i => 'bytes=' + waveforms.ranges.mix.clips[i]).sort())
@@ -329,7 +329,7 @@ test.describe('Mobile cold start', () => {
       await open(page, 'bands').tap()
       const demo = page.locator('[data-demo=bands]')
       await demo.locator('.play').tap()
-      await expect(demo.getByRole('status')).toHaveText('Loading Full Mix…')
+      await expect(demo.getByRole('status')).toHaveText('Loading...')
       await expect.poll(() => requests.length).toBe(2)
       await expect(demo.locator('.play')).toHaveCSS('border-top-style', 'dashed')
       await demo.getByRole('button', { name: /Cancel playback/ }).tap()
@@ -409,7 +409,7 @@ test('a cold explicit selection gets priority but a stalled excerpt cannot block
     await page.locator(compare + ' .source').selectOption('drums')
     await expect.poll(() => drums).toEqual(['bytes=' + waveforms.ranges.drums.clips[9]])
     await page.locator(compare + ' .play').click()
-    await expect(page.locator(compare).getByRole('status')).toHaveText('Loading Drums…')
+    await expect(page.locator(compare).getByRole('status')).toHaveText('Loading...')
     await page.clock.fastForward(4100)
     await ready(page)
     await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
@@ -471,7 +471,8 @@ test('warm switches keep the preset grid still but report a stalled decoder', as
     return top() - before
   })
   expect(delta).toBe(0)
-  await expect(demo.getByRole('status')).toHaveText('Loading Percussion… Playing Full Mix · Wide Master')
+  const statuses = page.locator('[data-demo]').getByRole('status')
+  await expect(statuses).toHaveText(['Loading...', 'Loading...', 'Loading...'])
   expect(await layout(page)).toEqual(before)
   await expect.poll(async () => (await probe()).peak).toBeGreaterThan(.001)
   for (const button of await page.locator('.play').all()) {
@@ -480,7 +481,7 @@ test('warm switches keep the preset grid still but report a stalled decoder', as
   }
   await page.evaluate(() => Reflect.get(window, 'resumeDecoder')())
   await ready(page)
-  await expect(demo.getByRole('status')).toBeEmpty()
+  await expect(statuses).toHaveText(['', '', ''])
   expect(await layout(page)).toEqual(before)
 })
 
