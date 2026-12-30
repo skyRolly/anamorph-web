@@ -146,7 +146,7 @@ export function mount(reduced: MediaQueryList) {
       }
     }
     for (const { demo, state, reset, status } of indicators) {
-      let label = changes, action = solo
+      let label = changes, action = solo ? 'Band Solo' : ''
       if (demo === multiband) {
         label = settings ? name : ''
         action = settings ? '' : 'Bypass'
