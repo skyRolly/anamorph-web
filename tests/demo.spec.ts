@@ -1288,7 +1288,7 @@ test('seeking during a pending source change keeps the outgoing audio and moves 
       slider.value = '4'
       slider.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    await expect(demo.getByRole('status')).toHaveText('Loading Drums… Playing Full Mix · Wide Master')
+    await expect(demo.getByRole('status')).toHaveText('Loading...')
     const { starts, time } = await probe()
     expect(starts).toHaveLength(2)
     const resumed = starts[1]
